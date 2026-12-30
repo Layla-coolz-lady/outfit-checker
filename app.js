@@ -7,6 +7,7 @@ const PENDING_IMAGE_TARGET_KEY = "clothing-pending-image-target";
 const IMAGE_DATABASE_NAME = "the-closet-images";
 const IMAGE_STORE_NAME = "images";
 const TAGS_KEY = "clothing-item-tags";
+const TAG_GROUPS_KEY = "clothing-item-tag-groups";
 const OUTFIT_BOARD_KEY = "clothing-outfit-board";
 const FAVORITE_OUTFITS_KEY = "clothing-favorite-outfits";
 const CLOSET_VIEW_KEY = "clothing-view-mode";
@@ -129,6 +130,7 @@ async function saveGoogleCloudState() {
     deckNames,
     collapsedDecks,
     tags: closetTags,
+    tagGroups: closetTagGroups,
     outfitBoardItems,
     favoriteOutfits,
     favoriteHeartColor: loadFavoriteHeartColor(),
@@ -167,6 +169,18 @@ async function loadGoogleCloudState() {
 
   if (Array.isArray(data.tags)) {
     closetTags = data.tags.filter((tag) => typeof tag === "string" && tag.trim());
+  }
+  if (Array.isArray(data.tagGroups)) {
+    try {
+      closetTagGroups = data.tagGroups.map((g) => ({
+        id: typeof g.id === 'string' ? g.id : crypto.randomUUID(),
+        name: typeof g.name === 'string' ? g.name : 'Group',
+        tags: Array.isArray(g.tags) ? g.tags.filter((t) => typeof t === 'string') : [],
+        collapsed: Boolean(g.collapsed)
+      }));
+    } catch (e) {
+      closetTagGroups = [];
+    }
   }
 
   if (Array.isArray(data.outfitBoardItems)) {
@@ -842,41 +856,79 @@ function bindTagFilter(buttonId, panelId, selectedTags, onChange) {
 
   const render = () => {
     panel.replaceChildren();
-    if (!closetTags.length) {
+    if (!closetTags.length && !closetTagGroups.length) {
       panel.textContent = "Create tags from the Tags button first.";
       return;
     }
 
-    closetTags.forEach((tag) => {
-      const tagButton = document.createElement("button");
-      tagButton.type = "button";
-      tagButton.className = "tag-filter-chip";
+    // Render groups first
+    closetTagGroups.forEach((group) => {
+      const groupWrapper = document.createElement('div');
+      groupWrapper.className = 'tag-filter-group';
 
+      const header = document.createElement('div');
+      header.className = 'tag-filter-group-header';
+
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'tag-filter-group-toggle';
+      toggle.textContent = group.collapsed ? '▸' : '▾';
+      toggle.addEventListener('click', () => { group.collapsed = !group.collapsed; saveTagGroups(); render(); });
+
+      const title = document.createElement('span');
+      title.className = 'tag-filter-group-title';
+      title.textContent = group.name;
+
+      header.append(toggle, title);
+      groupWrapper.appendChild(header);
+
+      const chips = document.createElement('div');
+      chips.className = 'tag-filter-group-chips';
+      if (!group.collapsed) {
+        group.tags.forEach((tag) => {
+          const tagButton = document.createElement('button');
+          tagButton.type = 'button';
+          tagButton.className = 'tag-filter-chip';
+          const state = getTagFilterState(selectedTags, tag);
+          tagButton.classList.toggle('include', state === 'include');
+          tagButton.classList.toggle('exclude', state === 'exclude');
+          tagButton.textContent = state === 'exclude' ? `- ${tag}` : state === 'include' ? `+ ${tag}` : tag;
+          tagButton.title = state === 'include' ? 'Included in search' : state === 'exclude' ? 'Excluded from results' : 'Not filtering by tag';
+          tagButton.addEventListener('click', () => {
+            const currentState = getTagFilterState(selectedTags, tag);
+            const nextState = currentState === 'include' ? 'exclude' : currentState === 'exclude' ? 'normal' : 'include';
+            if (nextState === 'normal') selectedTags.delete?.(tag); else selectedTags.set(tag, nextState);
+            button.textContent = getTagFilterButtonLabel(selectedTags);
+            onChange();
+            render();
+          });
+          chips.appendChild(tagButton);
+        });
+      }
+
+      groupWrapper.appendChild(chips);
+      panel.appendChild(groupWrapper);
+    });
+
+    // Render ungrouped tags
+    const ungrouped = closetTags.filter((t) => !closetTagGroups.some((g) => g.tags.includes(t)));
+    ungrouped.forEach((tag) => {
+      const tagButton = document.createElement('button');
+      tagButton.type = 'button';
+      tagButton.className = 'tag-filter-chip';
       const state = getTagFilterState(selectedTags, tag);
-      tagButton.classList.toggle("include", state === "include");
-      tagButton.classList.toggle("exclude", state === "exclude");
-      tagButton.textContent = state === "exclude" ? `- ${tag}` : state === "include" ? `+ ${tag}` : tag;
-      tagButton.title = state === "include"
-        ? "Included in search"
-        : state === "exclude"
-          ? "Excluded from results"
-          : "Not filtering by tag";
-
-      tagButton.addEventListener("click", () => {
+      tagButton.classList.toggle('include', state === 'include');
+      tagButton.classList.toggle('exclude', state === 'exclude');
+      tagButton.textContent = state === 'exclude' ? `- ${tag}` : state === 'include' ? `+ ${tag}` : tag;
+      tagButton.title = state === 'include' ? 'Included in search' : state === 'exclude' ? 'Excluded from results' : 'Not filtering by tag';
+      tagButton.addEventListener('click', () => {
         const currentState = getTagFilterState(selectedTags, tag);
-        const nextState = currentState === "include" ? "exclude" : currentState === "exclude" ? "normal" : "include";
-
-        if (nextState === "normal") {
-          selectedTags.delete?.(tag);
-        } else {
-          selectedTags.set(tag, nextState);
-        }
-
+        const nextState = currentState === 'include' ? 'exclude' : currentState === 'exclude' ? 'normal' : 'include';
+        if (nextState === 'normal') selectedTags.delete?.(tag); else selectedTags.set(tag, nextState);
         button.textContent = getTagFilterButtonLabel(selectedTags);
         onChange();
         render();
       });
-
       panel.appendChild(tagButton);
     });
   };
@@ -907,6 +959,7 @@ let favoritesSearchQuery = "";
 let closetSearchType = "contains";
 let favoritesSearchType = "contains";
 let closetTags = loadTags();
+let closetTagGroups = loadTagGroups();
 let outfitBoardItems = loadOutfitBoard();
 let favoriteOutfits = loadFavoriteOutfits();
 let closetViewMode = loadClosetViewMode();
@@ -1494,6 +1547,72 @@ function loadTags() {
   } catch {
     return [];
   }
+}
+
+function loadTagGroups() {
+  try {
+    const raw = localStorage.getItem(TAG_GROUPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((g) => ({
+      id: typeof g.id === 'string' ? g.id : crypto.randomUUID(),
+      name: typeof g.name === 'string' ? g.name : 'Group',
+      tags: Array.isArray(g.tags) ? g.tags.filter((t) => typeof t === 'string') : [],
+      collapsed: Boolean(g.collapsed)
+    }));
+  } catch {
+    return [];
+  }
+}
+
+function saveTagGroups() {
+  try {
+    localStorage.setItem(TAG_GROUPS_KEY, JSON.stringify(closetTagGroups));
+    scheduleGoogleCloudSync();
+    return true;
+  } catch (e) {
+    console.error('Could not save tag groups:', e);
+    return false;
+  }
+}
+
+function findGroupById(id) {
+  return closetTagGroups.find((g) => g.id === id) || null;
+}
+
+function assignTagToGroup(tag, groupId) {
+  // remove from any existing group
+  closetTagGroups.forEach((g) => {
+    g.tags = g.tags.filter((t) => t !== tag);
+  });
+  if (!groupId) {
+    saveTagGroups();
+    return;
+  }
+  const g = findGroupById(groupId);
+  if (!g) return;
+  if (!g.tags.includes(tag)) g.tags.push(tag);
+  saveTagGroups();
+}
+
+function createTagGroup(name) {
+  const id = crypto.randomUUID();
+  closetTagGroups.push({ id, name: name || 'Group', tags: [], collapsed: false });
+  saveTagGroups();
+  return id;
+}
+
+function deleteTagGroup(id) {
+  closetTagGroups = closetTagGroups.filter((g) => g.id !== id);
+  saveTagGroups();
+}
+
+function toggleGroupCollapsed(id) {
+  const g = findGroupById(id);
+  if (!g) return;
+  g.collapsed = !g.collapsed;
+  saveTagGroups();
 }
 
 function saveTags() {
@@ -2196,11 +2315,20 @@ function openTagManager() {
   modal.innerHTML = `
     <div class="modal-content tag-manager-content">
       <h2>Your tags</h2>
+      <div style="display:flex;gap:0.5rem;align-items:center;justify-content:space-between;">
+        <div class="tag-manager-controls">
+          <button type="button" class="tag-create-button" aria-label="Create a new tag">+ Tag</button>
+          <button type="button" class="group-create-button" aria-label="Create a new group">+ Group</button>
+        </div>
+      </div>
       <div class="tag-manager-list"></div>
-      <button type="button" class="tag-create-button" aria-label="Create a new tag">+</button>
       <div class="tag-create-form hidden">
         <input type="text" maxlength="40" placeholder="Tag name" />
         <button type="button" class="tag-save-button">Add tag</button>
+      </div>
+      <div class="group-create-form hidden">
+        <input type="text" maxlength="40" placeholder="Group name" />
+        <button type="button" class="group-save-button">Add group</button>
       </div>
       <div class="modal-actions"><button type="button" class="tag-manager-close">Done</button></div>
     </div>
@@ -2211,48 +2339,107 @@ function openTagManager() {
   const createButton = modal.querySelector(".tag-create-button");
   const createForm = modal.querySelector(".tag-create-form");
   const nameInput = createForm.querySelector("input");
+  const createGroupButton = modal.querySelector('.group-create-button');
+  const groupCreateForm = modal.querySelector('.group-create-form');
+  const groupNameInput = groupCreateForm.querySelector('input');
+
   const renderTags = () => {
     list.replaceChildren();
-    if (!closetTags.length) {
-      const note = document.createElement("p");
-      note.className = "empty-message";
-      note.textContent = "Create a tag to get started.";
+
+    if (!closetTags.length && !closetTagGroups.length) {
+      const note = document.createElement('p');
+      note.className = 'empty-message';
+      note.textContent = 'Create a tag to get started.';
       list.appendChild(note);
       return;
     }
-    closetTags.forEach((tag) => {
-      const tagRow = document.createElement("span");
-      tagRow.className = "tag-manager-item";
-      const pill = document.createElement("span");
-      pill.className = "item-tag";
-      pill.textContent = tag;
-      const deleteButton = document.createElement("button");
-      deleteButton.type = "button";
-      deleteButton.className = "delete-tag-button";
-      deleteButton.textContent = "×";
-      deleteButton.setAttribute("aria-label", `Delete ${tag} tag`);
-      deleteButton.addEventListener("click", () => {
-        closetTags = closetTags.filter((existingTag) => existingTag !== tag);
-        Object.keys(decks).forEach((deckName) => {
-          decks[deckName] = decks[deckName].map((item) => {
-            if (!item || typeof item !== "object") return item;
-            const tags = (item.tags || []).filter((itemTag) => itemTag !== tag);
-            return { ...item, tags };
-          });
+
+    // render groups
+    closetTagGroups.forEach((group) => {
+      const groupRow = document.createElement('div');
+      groupRow.className = 'tag-group-row';
+
+      const header = document.createElement('div');
+      header.className = 'tag-group-header';
+
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'tag-group-toggle';
+      toggle.textContent = group.collapsed ? '▸' : '▾';
+      toggle.addEventListener('click', () => { group.collapsed = !group.collapsed; saveTagGroups(); renderTags(); });
+
+      const title = document.createElement('strong');
+      title.textContent = group.name;
+
+      const deleteGroup = document.createElement('button');
+      deleteGroup.type = 'button';
+      deleteGroup.className = 'delete-tag-group-button';
+      deleteGroup.textContent = '🗑';
+      deleteGroup.title = 'Delete group';
+      deleteGroup.addEventListener('click', () => { if (!confirm(`Delete tag group "${group.name}"?`)) return; deleteTagGroup(group.id); renderTags(); });
+
+      header.append(toggle, title, deleteGroup);
+      groupRow.appendChild(header);
+
+      const groupList = document.createElement('div');
+      groupList.className = 'tag-group-list';
+      if (!group.collapsed) {
+        group.tags.forEach((tag) => {
+          const tagRow = document.createElement('div');
+          tagRow.className = 'tag-manager-item';
+          const pill = document.createElement('span');
+          pill.className = 'item-tag';
+          pill.textContent = tag;
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'remove-item-tag-button';
+          removeBtn.textContent = '×';
+          removeBtn.title = 'Remove from group';
+          removeBtn.addEventListener('click', () => { group.tags = group.tags.filter((t) => t !== tag); saveTagGroups(); renderTags(); });
+          tagRow.append(pill, removeBtn);
+          groupList.appendChild(tagRow);
         });
-        saveTags();
-        saveDecks();
-        renderTags();
+      }
+      groupRow.appendChild(groupList);
+      list.appendChild(groupRow);
+    });
+
+    // render ungrouped tags
+    const ungroupedTags = closetTags.filter((t) => !closetTagGroups.some((g) => g.tags.includes(t)));
+    ungroupedTags.forEach((tag) => {
+      const tagRow = document.createElement('div');
+      tagRow.className = 'tag-manager-item';
+      const pill = document.createElement('span');
+      pill.className = 'item-tag';
+      pill.textContent = tag;
+
+      const assignSelect = document.createElement('select');
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = '— Group —';
+      assignSelect.appendChild(emptyOpt);
+      closetTagGroups.forEach((g) => { const opt = document.createElement('option'); opt.value = g.id; opt.textContent = g.name; assignSelect.appendChild(opt); });
+      assignSelect.addEventListener('change', () => { assignTagToGroup(tag, assignSelect.value || null); renderTags(); });
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'delete-tag-button';
+      deleteButton.textContent = '×';
+      deleteButton.setAttribute('aria-label', `Delete ${tag} tag`);
+      deleteButton.addEventListener('click', () => {
+        closetTags = closetTags.filter((existingTag) => existingTag !== tag);
+        Object.keys(decks).forEach((deckName) => { decks[deckName] = decks[deckName].map((item) => { if (!item || typeof item !== 'object') return item; const tags = (item.tags || []).filter((itemTag) => itemTag !== tag); return { ...item, tags }; }); });
+        closetTagGroups.forEach((g) => { g.tags = g.tags.filter((t) => t !== tag); });
+        saveTags(); saveDecks(); saveTagGroups(); renderTags();
       });
-      tagRow.append(pill, deleteButton);
+
+      tagRow.append(pill, assignSelect, deleteButton);
       list.appendChild(tagRow);
     });
   };
   renderTags();
-  createButton.addEventListener("click", () => {
-    createForm.classList.remove("hidden");
-    nameInput.focus();
-  });
+
+  createButton.addEventListener("click", () => { createForm.classList.remove("hidden"); nameInput.focus(); });
   modal.querySelector(".tag-save-button").addEventListener("click", () => {
     const tagName = nameInput.value.trim();
     if (!tagName || closetTags.some((tag) => tag.toLowerCase() === tagName.toLowerCase())) return;
@@ -2260,6 +2447,16 @@ function openTagManager() {
     saveTags();
     nameInput.value = "";
     createForm.classList.add("hidden");
+    renderTags();
+  });
+
+  createGroupButton.addEventListener('click', () => { groupCreateForm.classList.remove('hidden'); groupNameInput.focus(); });
+  modal.querySelector('.group-save-button').addEventListener('click', () => {
+    const gName = groupNameInput.value.trim();
+    if (!gName) return;
+    createTagGroup(gName);
+    groupNameInput.value = '';
+    groupCreateForm.classList.add('hidden');
     renderTags();
   });
   const close = () => modal.remove();
@@ -2511,6 +2708,48 @@ function closeViewer() {
   viewerAlternateImageSrc = "";
 }
 
+function openOutfitItemNoteEditor(item, onSave) {
+  if (!item || typeof onSave !== "function") {
+    return;
+  }
+
+  const modal = document.createElement("div");
+  modal.className = "item-details-modal";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.innerHTML = `
+    <div class="item-details-content outfit-item-note-content">
+      <button type="button" class="details-close-btn" aria-label="Close item note">×</button>
+      <h2 class="outfit-item-note-title">Item note</h2>
+      <form class="outfit-item-note-form">
+        <label for="outfit-item-note-input">Reminder</label>
+        <textarea id="outfit-item-note-input" rows="5" maxlength="500" placeholder="Wear this item as bracelet"></textarea>
+        <div class="modal-actions">
+          <button type="button" class="outfit-item-note-cancel">Cancel</button>
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  const textarea = modal.querySelector("#outfit-item-note-input");
+  textarea.value = typeof item.note === "string" ? item.note : "";
+
+  const close = () => modal.remove();
+  modal.querySelector(".details-close-btn").addEventListener("click", close);
+  modal.querySelector(".outfit-item-note-cancel").addEventListener("click", close);
+  modal.querySelector(".outfit-item-note-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    onSave(textarea.value.trim());
+    close();
+  });
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) close();
+  });
+  textarea.focus();
+}
+
 async function openItemDetails(deckName, index, context = {}) {
   const item = decks[deckName]?.[index];
   if (item === undefined) return;
@@ -2568,8 +2807,13 @@ async function openItemDetails(deckName, index, context = {}) {
   const spawnInCreatorButton = modal.querySelector(".details-spawn-button");
   const form = modal.querySelector(".details-edit-form");
   const itemHasPhoto = Boolean(primarySource || alternateSource);
+  const editButton = modal.querySelector(".details-edit-btn");
   const nameInput = modal.querySelector("#details-name-input");
   const descriptionInput = modal.querySelector("#details-description-input");
+  const isOutfitItemReadOnly = Boolean(context.outfitBoardIndex !== undefined || context.readOnlyOutfitItem);
+  if (isOutfitItemReadOnly && editButton) {
+    editButton.remove();
+  }
   const close = () => modal.remove();
   const navigateDetails = (direction) => {
     const categoryItems = decks[deckName] || [];
@@ -2621,56 +2865,62 @@ async function openItemDetails(deckName, index, context = {}) {
       tagRow.className = "item-tag removable-item-tag";
       const tagLabel = document.createElement("span");
       tagLabel.textContent = tag;
-      const removeButton = document.createElement("button");
-      removeButton.type = "button";
-      removeButton.className = "remove-item-tag-button";
-      removeButton.textContent = "×";
-      removeButton.setAttribute("aria-label", `Remove ${tag} tag from item`);
-      removeButton.addEventListener("click", () => {
-        const latestItem = decks[deckName]?.[index];
-        if (!latestItem || typeof latestItem !== "object") return;
-        decks[deckName][index] = { ...latestItem, tags: (latestItem.tags || []).filter((itemTag) => itemTag !== tag) };
-        saveDecks();
-        refreshDetails();
-        renderDecks();
-      });
-      tagRow.append(tagLabel, removeButton);
+      if (isOutfitItemReadOnly) {
+        tagRow.appendChild(tagLabel);
+      } else {
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "remove-item-tag-button";
+        removeButton.textContent = "×";
+        removeButton.setAttribute("aria-label", `Remove ${tag} tag from item`);
+        removeButton.addEventListener("click", () => {
+          const latestItem = decks[deckName]?.[index];
+          if (!latestItem || typeof latestItem !== "object") return;
+          decks[deckName][index] = { ...latestItem, tags: (latestItem.tags || []).filter((itemTag) => itemTag !== tag) };
+          saveDecks();
+          refreshDetails();
+          renderDecks();
+        });
+        tagRow.append(tagLabel, removeButton);
+      }
       tagsContainer.appendChild(tagRow);
     });
-    const addTagButton = document.createElement("button");
-    addTagButton.type = "button";
-    addTagButton.className = "add-item-tag-button";
-    addTagButton.textContent = "+";
-    addTagButton.setAttribute("aria-label", "Add a tag to this item");
-    tagsContainer.appendChild(addTagButton);
-    addTagButton.addEventListener("click", () => {
-      const picker = document.createElement("div");
-      picker.className = "item-tag-picker";
-      const availableTags = closetTags.filter((tag) => !(currentItem?.tags || []).includes(tag));
-      if (!availableTags.length) {
-        picker.textContent = closetTags.length ? "All tags are already added." : "Create tags from the Tags button first.";
-      } else {
-        availableTags.forEach((tag) => {
-          const option = document.createElement("button");
-          option.type = "button";
-          option.textContent = tag;
-          option.addEventListener("click", () => {
-            const latestItem = decks[deckName]?.[index];
-            if (!latestItem) return;
-            const tags = Array.from(new Set([...(latestItem.tags || []), tag]));
-            decks[deckName][index] = typeof latestItem === "string"
-              ? { text: latestItem, tags }
-              : { ...latestItem, tags };
-            saveDecks();
-            refreshDetails();
-            renderDecks();
+    if (!isOutfitItemReadOnly) {
+      const addTagButton = document.createElement("button");
+      addTagButton.type = "button";
+      addTagButton.className = "add-item-tag-button";
+      addTagButton.textContent = "+";
+      addTagButton.setAttribute("aria-label", "Add a tag to this item");
+      tagsContainer.appendChild(addTagButton);
+      addTagButton.addEventListener("click", () => {
+        const picker = document.createElement("div");
+        picker.className = "item-tag-picker";
+        const availableTags = closetTags.filter((tag) => !(currentItem?.tags || []).includes(tag));
+        if (!availableTags.length) {
+          picker.textContent = closetTags.length ? "All tags are already added." : "Create tags from the Tags button first.";
+        } else {
+          availableTags.forEach((tag) => {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.textContent = tag;
+            option.addEventListener("click", () => {
+              const latestItem = decks[deckName]?.[index];
+              if (!latestItem) return;
+              const tags = Array.from(new Set([...(latestItem.tags || []), tag]));
+              decks[deckName][index] = typeof latestItem === "string"
+                ? { text: latestItem, tags }
+                : { ...latestItem, tags };
+              saveDecks();
+              refreshDetails();
+              renderDecks();
+            });
+            picker.appendChild(option);
           });
-          picker.appendChild(option);
-        });
-      }
-      tagsContainer.appendChild(picker);
-      addTagButton.remove();
-    });
+        }
+        tagsContainer.appendChild(picker);
+        addTagButton.remove();
+      });
+    }
   };
 
   if (primarySource) {
@@ -2720,14 +2970,16 @@ async function openItemDetails(deckName, index, context = {}) {
   modal.addEventListener("click", (event) => {
     if (event.target === modal) close();
   });
-  modal.querySelector(".details-edit-btn").addEventListener("click", () => {
-    const currentItem = decks[deckName]?.[index];
-    nameInput.value = getItemLabel(currentItem);
-    descriptionInput.value = currentItem?.description || "";
-    display.classList.add("hidden");
-    form.classList.remove("hidden");
-    nameInput.focus();
-  });
+  if (editButton) {
+    editButton.addEventListener("click", () => {
+      const currentItem = decks[deckName]?.[index];
+      nameInput.value = getItemLabel(currentItem);
+      descriptionInput.value = currentItem?.description || "";
+      display.classList.add("hidden");
+      form.classList.remove("hidden");
+      nameInput.focus();
+    });
+  }
   modal.querySelector(".details-cancel-edit").addEventListener("click", () => {
     form.classList.add("hidden");
     display.classList.remove("hidden");
@@ -2857,6 +3109,20 @@ function openFavoriteOutfitDetails(outfitIndex) {
         renderItems();
       });
 
+      itemRow.addEventListener("click", (event) => {
+        if (event.target.closest(".favorite-outfit-item-remove")) return;
+        const reference = findOutfitItemReference(item);
+        if (reference) {
+          openItemDetails(reference.deckName, reference.itemIndex, { readOnlyOutfitItem: true });
+        }
+      });
+      itemRow.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        openOutfitItemNoteEditor(item, (nextNote) => {
+          item.note = nextNote;
+          saveFavoriteOutfits();
+        });
+      });
       itemRow.append(image, label, removeItemButton);
       itemList.appendChild(itemRow);
     });
@@ -2996,6 +3262,7 @@ function showOutfitMaker() {
   if (outfitHelp) {
     outfitHelp.textContent = getOutfitMakerInstructions();
   }
+  const menuOutfits = document.getElementById("menu-outfits");
   const outfitsMenuButton = document.getElementById("outfits-menu-button");
   const outfitsMenu = document.getElementById("saved-outfits-menu");
 
@@ -3227,6 +3494,10 @@ function showOutfitMaker() {
       });
       card.addEventListener("contextmenu", (event) => {
         event.preventDefault();
+        openOutfitItemNoteEditor(outfitBoardItems[index], (nextNote) => {
+          outfitBoardItems[index].note = nextNote;
+          saveOutfitBoard();
+        });
       });
       display.appendChild(card);
     });
@@ -3370,6 +3641,13 @@ function showOutfitMaker() {
   backdrop.addEventListener("click", () => { sidebar.classList.add("hidden"); backdrop.classList.add("hidden"); });
   document.getElementById("menu-closet").addEventListener("click", showMainPage);
   document.getElementById("menu-favorites").addEventListener("click", showFavoritesPage);
+  if (menuOutfits) {
+    menuOutfits.addEventListener("click", () => {
+      document.getElementById("sidebar")?.classList.add("hidden");
+      document.getElementById("sidebar-backdrop")?.classList.add("hidden");
+      showOutfitsPage();
+    });
+  }
   document.getElementById("menu-gallery").addEventListener("click", showImagesPage);
   document.getElementById("page-back-button").addEventListener("click", showMainPage);
   renderBoard();

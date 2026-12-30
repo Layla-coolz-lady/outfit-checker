@@ -577,6 +577,35 @@ body {
   color: #7a2c2c;
 }
 
+#closet-tag-filter-panel .tag-filter-group {
+  border: 1px solid #e6efe8;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: #fbfffb;
+  margin-bottom: 0.45rem;
+}
+
+.tag-filter-group-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.tag-filter-group-toggle {
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid #d0e3d6;
+  border-radius: 4px;
+  background: white;
+}
+
+.tag-filter-group-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
 .search-box input:focus {
   outline: 2px solid #1b8065;
   outline-offset: 1px;
@@ -2033,6 +2062,32 @@ button {
   display: none;
 }
 
+.outfit-item-note-content {
+  width: min(90vw, 380px);
+}
+
+.outfit-item-note-title {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+}
+
+.outfit-item-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.outfit-item-note-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  padding: 0.7rem;
+  border: 1px solid #bbb;
+  border-radius: 8px;
+  resize: vertical;
+  font: inherit;
+}
+
 .details-tags {
   grid-area: future-tags;
   display: flex;
@@ -2051,6 +2106,25 @@ button {
   color: #1b8065;
   font-size: 0.82rem;
   line-height: 1.2;
+}
+
+.details-tags .item-tag .remove-item-tag-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  min-width: 1rem;
+  min-height: 1rem;
+  padding: 0;
+  margin-left: 0.35rem;
+  border: 1px solid #b8c7bf;
+  border-radius: 50%;
+  background: #f3f3f3;
+  color: #111;
+  cursor: pointer;
+  font-size: 0.7rem;
+  line-height: 1;
 }
 
 #tag-manager-modal .tag-manager-item {
@@ -2147,6 +2221,38 @@ button {
   padding-right: 0.25rem;
   overflow-y: auto;
   align-content: stretch;
+}
+
+#tag-manager-modal .tag-group-row {
+  border: 1px solid #e6efe8;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: #fbfffb;
+}
+
+#tag-manager-modal .tag-group-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#tag-manager-modal .tag-group-toggle {
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 1px solid #d0e3d6;
+  border-radius: 4px;
+  background: white;
+}
+
+#tag-manager-modal .tag-group-list {
+  margin-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+#tag-manager-modal .tag-manager-item select {
+  min-width: 120px;
 }
 
 .tag-create-form {
