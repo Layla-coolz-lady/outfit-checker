@@ -1177,6 +1177,29 @@ li .content {
   object-fit: contain;
 }
 
+.favorite-outfit-item-info {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.45rem;
+  min-width: 0;
+}
+
+.favorite-outfit-item-name {
+  overflow-wrap: anywhere;
+}
+
+.outfit-item-note-preview {
+  max-width: 22ch;
+  overflow: hidden;
+  color: #666;
+  font-size: 0.85em;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .favorite-outfit-item-note {
   margin-left: auto;
   padding: 0.4rem 0.55rem;
@@ -1781,6 +1804,12 @@ button {
 }
 
 .outfit-item .item-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.2rem 0.45rem;
+  max-width: min(240px, 70vw);
   font-size: 0.9rem;
   word-break: break-word;
   color: #333;

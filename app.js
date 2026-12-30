@@ -2750,6 +2750,11 @@ function openOutfitItemNoteEditor(item, onSave) {
   textarea.focus();
 }
 
+function getOutfitItemNotePreview(note) {
+  const preview = typeof note === "string" ? note.trim().replace(/\s+/g, " ") : "";
+  return preview.length > 48 ? `${preview.slice(0, 47).trimEnd()}…` : preview;
+}
+
 async function openItemDetails(deckName, index, context = {}) {
   const item = decks[deckName]?.[index];
   if (item === undefined) return;
@@ -3085,7 +3090,24 @@ function openFavoriteOutfitDetails(outfitIndex) {
       image.alt = item.name || "outfit item";
       hydrateStoredImage(image, getOutfitSource(item));
       const label = document.createElement("span");
+      label.className = "favorite-outfit-item-name";
       label.textContent = item.name || "Unnamed item";
+      const itemInfo = document.createElement("span");
+      itemInfo.className = "favorite-outfit-item-info";
+      const notePreview = document.createElement("span");
+      notePreview.className = "outfit-item-note-preview";
+      notePreview.textContent = getOutfitItemNotePreview(item.note);
+      notePreview.hidden = !notePreview.textContent;
+      itemInfo.append(label, notePreview);
+
+      const updateItemNote = (nextNote) => {
+        item.note = nextNote;
+        saveFavoriteOutfits();
+        notePreview.textContent = getOutfitItemNotePreview(nextNote);
+        notePreview.hidden = !notePreview.textContent;
+        noteButton.textContent = nextNote ? "Edit note" : "Add note";
+        noteButton.setAttribute("aria-label", `${nextNote ? "Edit" : "Add"} note for ${label.textContent}`);
+      };
 
       const removeItemButton = document.createElement("button");
       removeItemButton.type = "button";
@@ -3116,12 +3138,7 @@ function openFavoriteOutfitDetails(outfitIndex) {
       noteButton.setAttribute("aria-label", `${item.note ? "Edit" : "Add"} note for ${label.textContent}`);
       noteButton.addEventListener("click", (event) => {
         event.stopPropagation();
-        openOutfitItemNoteEditor(item, (nextNote) => {
-          item.note = nextNote;
-          saveFavoriteOutfits();
-          noteButton.textContent = nextNote ? "Edit note" : "Add note";
-          noteButton.setAttribute("aria-label", `${nextNote ? "Edit" : "Add"} note for ${label.textContent}`);
-        });
+        openOutfitItemNoteEditor(item, updateItemNote);
       });
 
       itemRow.addEventListener("click", (event) => {
@@ -3133,12 +3150,9 @@ function openFavoriteOutfitDetails(outfitIndex) {
       });
       itemRow.addEventListener("contextmenu", (event) => {
         event.preventDefault();
-        openOutfitItemNoteEditor(item, (nextNote) => {
-          item.note = nextNote;
-          saveFavoriteOutfits();
-        });
+        openOutfitItemNoteEditor(item, updateItemNote);
       });
-      itemRow.append(image, label, noteButton, removeItemButton);
+      itemRow.append(image, itemInfo, noteButton, removeItemButton);
       itemList.appendChild(itemRow);
     });
   };
@@ -3384,6 +3398,23 @@ function showOutfitMaker() {
       image.style.width = `${100 * imageScale}px`;
       image.style.height = `${100 * imageScale}px`;
       hydrateStoredImage(image, getOutfitSource(boardItem));
+      const itemLabel = document.createElement("span");
+      itemLabel.className = "item-label";
+      const itemName = document.createElement("span");
+      itemName.textContent = boardItem.name || "Unnamed item";
+      const notePreview = document.createElement("span");
+      notePreview.className = "outfit-item-note-preview";
+      notePreview.textContent = getOutfitItemNotePreview(boardItem.note);
+      notePreview.hidden = !notePreview.textContent;
+      itemLabel.append(itemName, notePreview);
+      const updateItemNote = (nextNote) => {
+        outfitBoardItems[index].note = nextNote;
+        saveOutfitBoard();
+        notePreview.textContent = getOutfitItemNotePreview(nextNote);
+        notePreview.hidden = !notePreview.textContent;
+        noteButton.setAttribute("aria-label", `${nextNote ? "Edit" : "Add"} note for ${boardItem.name || "outfit item"}`);
+        noteButton.title = nextNote ? "Edit item note" : "Add item note";
+      };
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "remove-outfit-item";
@@ -3408,12 +3439,7 @@ function showOutfitMaker() {
       noteButton.title = boardItem.note ? "Edit item note" : "Add item note";
       noteButton.addEventListener("click", (event) => {
         event.stopPropagation();
-        openOutfitItemNoteEditor(boardItem, (nextNote) => {
-          outfitBoardItems[index].note = nextNote;
-          saveOutfitBoard();
-          noteButton.setAttribute("aria-label", `${nextNote ? "Edit" : "Add"} note for ${boardItem.name || "outfit item"}`);
-          noteButton.title = nextNote ? "Edit item note" : "Add item note";
-        });
+        openOutfitItemNoteEditor(boardItem, updateItemNote);
       });
       const shrinkButton = document.createElement("button");
       shrinkButton.type = "button";
@@ -3434,7 +3460,7 @@ function showOutfitMaker() {
       shrinkButton.addEventListener("click", (event) => { event.stopPropagation(); resizeItem(-0.1); });
       growButton.addEventListener("click", (event) => { event.stopPropagation(); resizeItem(0.1); });
       resizeControls.append(noteButton, shrinkButton, growButton);
-      card.append(image, resizeControls, remove);
+      card.append(image, itemLabel, resizeControls, remove);
       let dragStart = null;
       let wasAlreadyMoving = false;
       let movedDuringTap = false;
@@ -3524,10 +3550,7 @@ function showOutfitMaker() {
       });
       card.addEventListener("contextmenu", (event) => {
         event.preventDefault();
-        openOutfitItemNoteEditor(outfitBoardItems[index], (nextNote) => {
-          outfitBoardItems[index].note = nextNote;
-          saveOutfitBoard();
-        });
+        openOutfitItemNoteEditor(outfitBoardItems[index], updateItemNote);
       });
       display.appendChild(card);
     });
