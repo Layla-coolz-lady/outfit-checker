@@ -178,8 +178,15 @@ body {
 
 .sidebar-auth {
   margin-top: auto;
-  padding-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 0.75rem 0 0;
   border-top: 1px solid #e3e3e3;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .auth-signin-shell,
@@ -257,12 +264,15 @@ body {
 }
 
 .account-save-button {
+  display: block;
   width: 100%;
+  min-height: 2.75rem;
   padding: 0.65rem 0.75rem;
   border: 1px solid #bfd0f6;
   border-radius: 0.55rem;
   background: #dfeafc;
   font-weight: 600;
+  text-align: center;
 }
 
 .account-save-button:disabled {

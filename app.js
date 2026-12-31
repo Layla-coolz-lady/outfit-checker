@@ -360,13 +360,20 @@ function updateGoogleAuthUi() {
       loginButton.textContent = "Google sync not ready";
     }
     if (logoutButton) logoutButton.classList.add("hidden");
-    if (saveAccountButton) saveAccountButton.disabled = true;
+    if (saveAccountButton) {
+      saveAccountButton.disabled = true;
+      saveAccountButton.textContent = "Google sync not ready";
+    }
     return;
   }
 
   if (saveAccountButton) {
-    saveAccountButton.disabled = cloudSyncPendingCount > 0;
-    saveAccountButton.textContent = cloudSyncPendingCount > 0 ? "Saving…" : "Save to account";
+    saveAccountButton.disabled = !currentGoogleUser || cloudSyncPendingCount > 0;
+    saveAccountButton.textContent = cloudSyncPendingCount > 0
+      ? "Saving…"
+      : currentGoogleUser
+        ? "Save to account"
+        : "Sign in to save";
   }
   if (syncStatus) {
     syncStatus.textContent = cloudSyncStatusMessage;
@@ -386,7 +393,6 @@ function updateGoogleAuthUi() {
   } else {
     authSigninShell.classList.remove("hidden");
     authProfileShell.classList.add("hidden");
-    if (saveAccountButton) saveAccountButton.disabled = true;
     if (loginButton) {
       loginButton.disabled = false;
       loginButton.textContent = "Sign in with Google";
@@ -496,10 +502,10 @@ function addAuthControls() {
           <button id="google-logout-button" type="button" class="sidebar-item logout-menu-button">Sign out</button>
         </div>
       </div>
-      <div class="account-sync-menu">
-        <button id="save-account-button" type="button" class="account-save-button">Save to account</button>
-        <p id="account-sync-status" class="account-sync-status" aria-live="polite"></p>
-      </div>
+    </div>
+    <div class="account-sync-menu">
+      <button id="save-account-button" type="button" class="account-save-button">Save to account</button>
+      <p id="account-sync-status" class="account-sync-status" aria-live="polite"></p>
     </div>
   `;
 
