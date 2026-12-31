@@ -2287,14 +2287,21 @@ button {
   background: rgba(0, 0, 0, 0.12);
 }
 
-.add-item-tag-button,
-.tag-create-button {
+.add-item-tag-button {
   width: 1.7rem;
   height: 1.7rem;
   padding: 0;
   border-radius: 50%;
   font-size: 1.1rem;
   line-height: 1;
+}
+
+.tag-create-button {
+  width: auto;
+  height: auto;
+  padding: 0.4rem 0.75rem;
+  border-radius: 6px;
+  line-height: normal;
 }
 
 .item-tag-picker {
