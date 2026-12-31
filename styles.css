@@ -468,10 +468,6 @@ body {
   align-self: center;
 }
 
-.deck-grid.gallery-view .deck:not(.collapsed) .item-form {
-  display: none;
-}
-
 .deck-grid.condensed-view .deck ul,
 .favorites-page.condensed-view .favorites-list {
   display: grid;
@@ -1054,7 +1050,8 @@ li .content {
 
 /* SVG heart styling for iOS replacement */
 .favorite-toggle svg,
-.details-favorite-heart svg {
+.details-favorite-heart svg,
+.outfit-favorite-toggle svg {
   width: 1em;
   height: 1em;
   display: block;

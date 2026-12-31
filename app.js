@@ -478,7 +478,23 @@ async function signOutOfGoogle() {
   }
 }
 
+function hideCurrentPageSidebarOption() {
+  const menuIdByPage = {
+    favorites: "menu-favorites",
+    outfits: "menu-outfits",
+    gallery: "menu-gallery",
+    "outfit-maker": "menu-outfit"
+  };
+  const menuId = menuIdByPage[currentPage];
+  if (!menuId) return;
+  const currentPageMenu = document.getElementById(menuId);
+  if (!currentPageMenu) return;
+  currentPageMenu.classList.add("hidden");
+  currentPageMenu.setAttribute("aria-hidden", "true");
+}
+
 function addAuthControls() {
+  hideCurrentPageSidebarOption();
   const existingRoot = document.getElementById("auth-root");
   if (existingRoot) {
     updateGoogleAuthUi();
@@ -1239,6 +1255,11 @@ function setEditMode(isActive) {
     closeDeleteConfirmation();
   }
 
+  const tagManagerModal = document.getElementById("tag-manager-modal");
+  if (tagManagerModal) {
+    openTagManager();
+  }
+
   renderDecks();
 
   if (dotAnimationTimer) {
@@ -1836,8 +1857,40 @@ function createTagGroup(name) {
 }
 
 function deleteTagGroup(id) {
+  if (!editMode) return;
   closetTagGroups = closetTagGroups.filter((g) => g.id !== id);
   saveTagGroups();
+}
+
+function deleteTagCompletely(tag) {
+  if (!editMode) return;
+
+  const stripTag = (item) => {
+    if (!item || typeof item !== "object") return item;
+    return { ...item, tags: (item.tags || []).filter((itemTag) => itemTag !== tag) };
+  };
+
+  closetTags = closetTags.filter((existingTag) => existingTag !== tag);
+  Object.keys(decks).forEach((deckName) => {
+    decks[deckName] = decks[deckName].map(stripTag);
+  });
+  closetTagGroups.forEach((group) => {
+    group.tags = group.tags.filter((groupTag) => groupTag !== tag);
+  });
+  outfitBoardItems = outfitBoardItems.map(stripTag);
+  favoriteOutfits = favoriteOutfits.map((outfit) => {
+    if (!outfit || typeof outfit !== "object") return outfit;
+    return {
+      ...stripTag(outfit),
+      items: Array.isArray(outfit.items) ? outfit.items.map(stripTag) : []
+    };
+  });
+
+  saveTags();
+  saveDecks();
+  saveTagGroups();
+  saveOutfitBoard();
+  saveFavoriteOutfits();
 }
 
 function toggleGroupCollapsed(id) {
@@ -1920,7 +1973,7 @@ function toggleOutfitFavorite(outfitIndex, triggerButton = null) {
   if (triggerButton) {
     const isFavorite = Boolean(outfit.favorite);
     triggerButton.classList.toggle("filled", isFavorite);
-    triggerButton.textContent = isFavorite ? "❤" : "♡";
+    triggerButton.innerHTML = isIos() ? heartSvg() : (isFavorite ? "❤" : "♡");
     triggerButton.setAttribute("aria-label", isFavorite ? "Unfavorite outfit" : "Favorite outfit");
   }
 }
@@ -2604,13 +2657,21 @@ function openTagManager() {
       title.textContent = group.name;
 
       const deleteGroup = document.createElement('button');
-      deleteGroup.type = 'button';
-      deleteGroup.className = 'delete-tag-group-button';
-      deleteGroup.textContent = '🗑';
-      deleteGroup.title = 'Delete group';
-      deleteGroup.addEventListener('click', () => { if (!confirm(`Delete tag group "${group.name}"?`)) return; deleteTagGroup(group.id); renderTags(); });
-
-      header.append(toggle, title, deleteGroup);
+      if (editMode) {
+        deleteGroup.type = 'button';
+        deleteGroup.className = 'delete-tag-group-button';
+        deleteGroup.textContent = '🗑';
+        deleteGroup.title = 'Delete group';
+        deleteGroup.addEventListener('click', () => {
+          if (!editMode) return;
+          if (!confirm(`Delete tag group "${group.name}"?`)) return;
+          deleteTagGroup(group.id);
+          renderTags();
+        });
+        header.append(toggle, title, deleteGroup);
+      } else {
+        header.append(toggle, title);
+      }
       groupRow.appendChild(header);
 
       const groupList = document.createElement('div');
@@ -2629,6 +2690,22 @@ function openTagManager() {
           removeBtn.title = 'Remove from group';
           removeBtn.addEventListener('click', () => { group.tags = group.tags.filter((t) => t !== tag); saveTagGroups(); renderTags(); });
           tagRow.append(pill, removeBtn);
+          if (editMode) {
+            const deleteTagButton = document.createElement('button');
+            deleteTagButton.type = 'button';
+            deleteTagButton.className = 'delete-tag-button';
+            deleteTagButton.textContent = '×';
+            deleteTagButton.title = 'Delete tag';
+            deleteTagButton.setAttribute('aria-label', `Delete ${tag} tag`);
+            deleteTagButton.addEventListener('click', () => {
+              if (!editMode) return;
+              if (!confirm(`Delete tag "${tag}" everywhere?`)) return;
+              deleteTagCompletely(tag);
+              renderTags();
+              renderDecks();
+            });
+            tagRow.append(deleteTagButton);
+          }
           groupList.appendChild(tagRow);
         });
       }
@@ -2654,18 +2731,22 @@ function openTagManager() {
       assignSelect.addEventListener('change', () => { assignTagToGroup(tag, assignSelect.value || null); renderTags(); });
 
       const deleteButton = document.createElement('button');
-      deleteButton.type = 'button';
-      deleteButton.className = 'delete-tag-button';
-      deleteButton.textContent = '×';
-      deleteButton.setAttribute('aria-label', `Delete ${tag} tag`);
-      deleteButton.addEventListener('click', () => {
-        closetTags = closetTags.filter((existingTag) => existingTag !== tag);
-        Object.keys(decks).forEach((deckName) => { decks[deckName] = decks[deckName].map((item) => { if (!item || typeof item !== 'object') return item; const tags = (item.tags || []).filter((itemTag) => itemTag !== tag); return { ...item, tags }; }); });
-        closetTagGroups.forEach((g) => { g.tags = g.tags.filter((t) => t !== tag); });
-        saveTags(); saveDecks(); saveTagGroups(); renderTags();
-      });
-
-      tagRow.append(pill, assignSelect, deleteButton);
+      if (editMode) {
+        deleteButton.type = 'button';
+        deleteButton.className = 'delete-tag-button';
+        deleteButton.textContent = '×';
+        deleteButton.setAttribute('aria-label', `Delete ${tag} tag`);
+        deleteButton.addEventListener('click', () => {
+          if (!editMode) return;
+          if (!confirm(`Delete tag "${tag}" everywhere?`)) return;
+          deleteTagCompletely(tag);
+          renderTags();
+          renderDecks();
+        });
+        tagRow.append(pill, assignSelect, deleteButton);
+      } else {
+        tagRow.append(pill, assignSelect);
+      }
       list.appendChild(tagRow);
     });
   };
@@ -3484,6 +3565,7 @@ function findOutfitItemReference(boardItem) {
 }
 
 function showOutfitMaker() {
+  currentPage = "outfit-maker";
   document.body.innerHTML = `
     <div class="top-buttons">
       <button type="button" id="menu-button" class="page-switch menu-button" aria-label="Open menu">☰</button>
@@ -4031,6 +4113,7 @@ function showBlankPage(message) {
 }
 
 function showImagesPage() {
+  currentPage = "gallery";
   const gallery = loadGallery();
   const pendingImageTarget = loadPendingImageTarget();
   const choosingForExistingItem = Boolean(
@@ -4419,7 +4502,7 @@ function showOutfitsPage() {
       <div class="favorite-outfit-list">
         ${favoriteOutfits.map((outfit, index) => `
           <div class="saved-outfit-entry">
-            <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${index}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${outfit.favorite ? "❤" : "♡"}</button>
+            <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${index}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${isIos() ? heartSvg() : (outfit.favorite ? "❤" : "♡")}</button>
             <button type="button" class="favorite-outfit-card" data-outfit-index="${index}" aria-label="View outfit ${index + 1}">
               <span class="favorite-outfit-collage" data-outfit-images="${index}"></span>
               <span class="favorite-outfit-name">${escapeHtmlAttribute(outfit.name || `Outfit ${index + 1}`)}</span>
@@ -4573,7 +4656,7 @@ function showFavoritesPage() {
           const outfitIndex = favoriteOutfits.indexOf(outfit);
           return `
             <div class="saved-outfit-entry">
-              <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${outfitIndex}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${outfit.favorite ? "❤" : "♡"}</button>
+              <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${outfitIndex}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${isIos() ? heartSvg() : (outfit.favorite ? "❤" : "♡")}</button>
               <button type="button" class="favorite-outfit-card" data-outfit-index="${outfitIndex}" aria-label="View favorite outfit ${index + 1}">
                 <span class="favorite-outfit-collage" data-outfit-images="${outfitIndex}"></span>
                 <span class="favorite-outfit-name">${escapeHtmlAttribute(outfit.name || `Outfit ${outfitIndex + 1}`)}</span>
