@@ -6,6 +6,8 @@ const PENDING_IMAGE_SELECTION_KEY = "clothing-pending-image-selection";
 const PENDING_IMAGE_TARGET_KEY = "clothing-pending-image-target";
 const IMAGE_DATABASE_NAME = "the-closet-images";
 const IMAGE_STORE_NAME = "images";
+const MAX_FIRESTORE_IMAGE_DATA_URL_LENGTH = 850000;
+const MAX_FIRESTORE_IMAGE_DIMENSION = 1600;
 const TAGS_KEY = "clothing-item-tags";
 const TAG_GROUPS_KEY = "clothing-item-tag-groups";
 const OUTFIT_BOARD_KEY = "clothing-outfit-board";
@@ -20,17 +22,32 @@ let menuFavorites = document.getElementById("menu-favorites");
 let menuGallery = document.getElementById("menu-gallery");
 let menuOutfit = document.getElementById("menu-outfit");
 const defaultDecks = {
-  shirts: ["T-shirt", "Button-up"],
-  pants: ["Jeans", "Shorts"],
-  shoes: ["Sneakers", "Boots"]
+  shirts: [
+    { src: "https://images.unsplash.com/photo-1598033129183-c4f50c736f10?auto=format&fit=crop&w=480&q=80", name: "T-shirt" },
+    { src: "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=480&q=80", name: "Button-up" }
+  ],
+  pants: [
+    { src: "https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=480&q=80", name: "Jeans" },
+    { src: "https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&w=480&q=80", name: "Shorts" }
+  ],
+  shoes: [
+    { src: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=480&q=80", name: "Sneakers" },
+    { src: "https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=480&q=80", name: "Boots" }
+  ]
 };
+
+function cloneDefaultDecks() {
+  return Object.keys(defaultDecks).reduce((copy, deckName) => {
+    copy[deckName] = defaultDecks[deckName].map((item) => typeof item === "object" ? { ...item } : item);
+    return copy;
+  }, {});
+}
 
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBsNtfY6sloF7j56UlhfWfsYpFU1zrEdXA",
   authDomain: "outfit-maker-coolzlady.firebaseapp.com",
   databaseURL: "https://outfit-maker-coolzlady-default-rtdb.firebaseio.com",
   projectId: "outfit-maker-coolzlady",
-  storageBucket: "outfit-maker-coolzlady.firebasestorage.app",
   messagingSenderId: "24828460460",
   appId: "1:24828460460:web:f98027fced77d0af410e09"
 };
@@ -64,6 +81,7 @@ let firebaseAuth = null;
 let firebaseDb = null;
 let currentGoogleUser = null;
 let cloudSyncTimer = null;
+const cloudUploadedImageIds = new Set();
 
 function getFirebaseReady() {
   if (!window.firebase || !window.firebase.apps || typeof window.firebase.initializeApp !== "function") {
@@ -138,8 +156,67 @@ async function saveGoogleCloudState() {
     updatedAt: new Date().toISOString()
   };
 
+  await Promise.all([...collectImageIds(payload)].map(uploadImageToCloud));
   await firebaseDb.collection("closet-sync").doc(currentGoogleUser.uid).set(payload);
   updateGoogleAuthUi();
+}
+
+function collectImageIds(value, imageIds = new Set()) {
+  if (!value || typeof value !== "object") {
+    return imageIds;
+  }
+
+  if (Array.isArray(value)) {
+    value.forEach((entry) => collectImageIds(entry, imageIds));
+    return imageIds;
+  }
+
+  if (typeof value.imageId === "string") {
+    imageIds.add(value.imageId);
+  }
+  Object.values(value).forEach((entry) => collectImageIds(entry, imageIds));
+  return imageIds;
+}
+
+function getCloudImageDocument(userId, imageId) {
+  if (!firebaseDb) {
+    throw new Error("Firestore is not available.");
+  }
+  return firebaseDb.collection("closet-sync").doc(userId).collection("images").doc(imageId);
+}
+
+async function uploadImageToCloud(imageId) {
+  const userId = currentGoogleUser?.uid;
+  if (!userId) {
+    return;
+  }
+
+  const cacheKey = `${userId}:${imageId}`;
+  if (cloudUploadedImageIds.has(cacheKey)) {
+    return;
+  }
+
+  const imageData = await getLocalStoredImage(imageId);
+  if (!imageData) {
+    return;
+  }
+
+  const compressedImageData = await compressImageDataUrl(imageData);
+  if (compressedImageData !== imageData) {
+    await setStoredImage(imageId, compressedImageData);
+  }
+  await getCloudImageDocument(userId, imageId).set({ dataUrl: compressedImageData });
+  cloudUploadedImageIds.add(cacheKey);
+}
+
+async function deleteCloudImage(imageId) {
+  const userId = currentGoogleUser?.uid;
+  if (!userId || !firebaseDb) {
+    return;
+  }
+
+  await getCloudImageDocument(userId, imageId).delete();
+  cloudUploadedImageIds.delete(`${userId}:${imageId}`);
 }
 
 async function loadGoogleCloudState() {
@@ -154,10 +231,10 @@ async function loadGoogleCloudState() {
   }
 
   const data = doc.data() || {};
-  const nextDecks = data.decks && typeof data.decks === "object" ? data.decks : { ...defaultDecks };
+  const nextDecks = data.decks && typeof data.decks === "object" ? data.decks : cloneDefaultDecks();
   const nextDeckNames = Array.isArray(data.deckNames) ? data.deckNames.filter((name) => typeof name === "string" && name in nextDecks) : Object.keys(nextDecks);
 
-  decks = { ...defaultDecks, ...nextDecks };
+  decks = { ...cloneDefaultDecks(), ...nextDecks };
   deckNames = nextDeckNames.length ? nextDeckNames : Object.keys(decks);
 
   if (data.collapsedDecks && typeof data.collapsedDecks === "object") {
@@ -364,7 +441,7 @@ async function clearAllLocalImageData() {
 }
 
 function resetClosetStateToDefault() {
-  decks = { ...defaultDecks };
+  decks = cloneDefaultDecks();
   deckNames = ["shirts", "pants", "shoes"];
   collapsedDecks = { shirts: false, pants: false, shoes: false };
   closetTags = [];
@@ -414,19 +491,63 @@ function openImageDatabase() {
   return imageDatabasePromise;
 }
 
-async function storeImageData(dataUrl) {
+async function compressImageDataUrl(dataUrl) {
+  if (typeof dataUrl !== "string" || !isDataUrl(dataUrl)) {
+    throw new Error("The image data is not a valid data URL.");
+  }
+  if (dataUrl.length <= MAX_FIRESTORE_IMAGE_DATA_URL_LENGTH) {
+    return dataUrl;
+  }
+
+  const image = new Image();
+  image.decoding = "async";
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = () => reject(new Error("The image could not be loaded for compression."));
+    image.src = dataUrl;
+  });
+
+  let scale = Math.min(1, MAX_FIRESTORE_IMAGE_DIMENSION / image.width, MAX_FIRESTORE_IMAGE_DIMENSION / image.height);
+  const qualityLevels = [0.86, 0.78, 0.7, 0.62, 0.54, 0.46];
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) {
+      throw new Error("The browser could not prepare the image for Firestore.");
+    }
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+    for (const quality of qualityLevels) {
+      const compressedDataUrl = canvas.toDataURL("image/webp", quality);
+      if (compressedDataUrl.length <= MAX_FIRESTORE_IMAGE_DATA_URL_LENGTH) {
+        return compressedDataUrl;
+      }
+    }
+    scale *= 0.8;
+  }
+
+  throw new Error("This image is too large to fit in a Firestore document after compression.");
+}
+
+async function setStoredImage(imageId, dataUrl) {
   const database = await openImageDatabase();
-  const imageId = crypto.randomUUID();
   await new Promise((resolve, reject) => {
     const transaction = database.transaction(IMAGE_STORE_NAME, "readwrite");
     transaction.objectStore(IMAGE_STORE_NAME).put(dataUrl, imageId);
     transaction.oncomplete = resolve;
     transaction.onerror = () => reject(transaction.error);
   });
+}
+
+async function storeImageData(dataUrl) {
+  const imageId = crypto.randomUUID();
+  await setStoredImage(imageId, await compressImageDataUrl(dataUrl));
   return imageId;
 }
 
-async function getStoredImage(imageId) {
+async function getLocalStoredImage(imageId) {
   const database = await openImageDatabase();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(IMAGE_STORE_NAME, "readonly");
@@ -434,6 +555,27 @@ async function getStoredImage(imageId) {
     request.onsuccess = () => resolve(request.result || "");
     request.onerror = () => reject(request.error);
   });
+}
+
+async function getStoredImage(imageId) {
+  const localImage = await getLocalStoredImage(imageId);
+  if (localImage) {
+    return localImage;
+  }
+
+  const userId = currentGoogleUser?.uid;
+  if (!userId || !firebaseDb) {
+    return "";
+  }
+  const imageDocument = await getCloudImageDocument(userId, imageId).get();
+  if (!imageDocument.exists) {
+    return "";
+  }
+  const imageData = imageDocument.data()?.dataUrl;
+  if (typeof imageData !== "string" || !isDataUrl(imageData)) {
+    throw new Error("The saved Firestore image is missing valid image data.");
+  }
+  return imageData;
 }
 
 async function deleteStoredImage(imageId) {
@@ -489,29 +631,15 @@ function matchesImageReference(candidate, reference) {
     return false;
   }
 
-  const candidateKey = getGalleryImageKey(candidate);
-  const referenceKey = getGalleryImageKey(reference);
-  if (candidateKey && referenceKey && candidateKey === referenceKey) {
-    return true;
+  const candidateId = typeof candidate === "object" && typeof candidate.imageId === "string" ? candidate.imageId : "";
+  const referenceId = typeof reference === "object" && typeof reference.imageId === "string" ? reference.imageId : "";
+  if (candidateId && referenceId) {
+    return candidateId === referenceId;
   }
 
-  if (typeof candidate === "string" && typeof reference === "string") {
-    return candidate === reference;
-  }
-
-  if (typeof candidate === "string" && reference && typeof reference.src === "string") {
-    return candidate === reference.src;
-  }
-
-  if (typeof candidate === "object" && candidate !== null && reference && typeof reference.src === "string") {
-    return candidate.src === reference.src || candidate.imageId === reference.imageId;
-  }
-
-  if (typeof candidate === "object" && candidate !== null && typeof reference === "object" && reference !== null) {
-    return candidate.imageId === reference.imageId || candidate.src === reference.src;
-  }
-
-  return false;
+  const candidateSource = typeof candidate === "string" ? candidate : candidate.src;
+  const referenceSource = typeof reference === "string" ? reference : reference.src;
+  return typeof candidateSource === "string" && candidateSource === referenceSource;
 }
 
 function cloneImageReference(entry, newImageId) {
@@ -1209,7 +1337,7 @@ function handleDeckDragEnd(event) {
 function loadDecks() {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) {
-    return { ...defaultDecks };
+    return cloneDefaultDecks();
   }
 
   try {
@@ -1243,9 +1371,9 @@ function loadDecks() {
       }, {});
     }
 
-    return Object.keys(loadedDecks).length ? loadedDecks : { ...defaultDecks };
+    return Object.keys(loadedDecks).length ? loadedDecks : cloneDefaultDecks();
   } catch {
-    return { ...defaultDecks };
+    return cloneDefaultDecks();
   }
 }
 
@@ -1472,7 +1600,14 @@ async function deleteGalleryImage(galleryIndex) {
     gallery.splice(galleryIndex, 1);
     replaceGallery(gallery);
     saveDecks();
-    if (normalizedImage.imageId) await deleteStoredImage(normalizedImage.imageId);
+    if (normalizedImage.imageId) {
+      await deleteStoredImage(normalizedImage.imageId);
+      try {
+        await deleteCloudImage(normalizedImage.imageId);
+      } catch (error) {
+        console.error("Could not delete synced image:", error);
+      }
+    }
     showImagesPage();
   };
   if (!links.length) {

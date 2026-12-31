@@ -1166,6 +1166,7 @@ li .content {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
   padding: 0.45rem;
   border-radius: 8px;
   background: #f7f7f7;
@@ -1198,6 +1199,10 @@ li .content {
   font-style: italic;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.favorite-outfit-detail-item .outfit-item-note-preview {
+  min-width: 0;
 }
 
 .favorite-outfit-item-note {
