@@ -244,6 +244,38 @@ body {
   z-index: 10;
 }
 
+.account-sync-menu {
+  width: 14rem;
+  margin-bottom: 0.4rem;
+  padding: 0.55rem;
+  border: 1px solid #e3e3e3;
+  border-radius: 0.75rem;
+  background: white;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.account-save-button {
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #bfd0f6;
+  border-radius: 0.55rem;
+  background: #dfeafc;
+  font-weight: 600;
+}
+
+.account-save-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.account-sync-status {
+  margin: 0.45rem 0 0;
+  color: #555;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .sidebar-profile:hover .sidebar-profile-menu,
 .sidebar-profile:focus-within .sidebar-profile-menu,
 .sidebar-profile:focus .sidebar-profile-menu {

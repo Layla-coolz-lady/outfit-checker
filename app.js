@@ -81,6 +81,9 @@ let firebaseAuth = null;
 let firebaseDb = null;
 let currentGoogleUser = null;
 let cloudSyncTimer = null;
+let cloudSyncPromise = Promise.resolve();
+let cloudSyncPendingCount = 0;
+let cloudSyncStatusMessage = "";
 const cloudUploadedImageIds = new Set();
 
 function getFirebaseReady() {
@@ -109,7 +112,11 @@ function getFirebaseReady() {
         currentGoogleUser = user;
         updateGoogleAuthUi();
         if (user) {
-          loadGoogleCloudState();
+          loadGoogleCloudState().catch((error) => {
+            console.error("Could not load closet data from Google account:", error);
+            cloudSyncStatusMessage = `Could not load account data: ${error.message || "Check your connection and Firestore rules."}`;
+            updateGoogleAuthUi();
+          });
         } else {
           resetClosetStateToDefault();
         }
@@ -125,24 +132,33 @@ function scheduleGoogleCloudSync() {
     return;
   }
 
+  cloudSyncStatusMessage = "Unsaved changes; syncing shortly…";
+  updateGoogleAuthUi();
+
   if (cloudSyncTimer) {
     clearTimeout(cloudSyncTimer);
   }
 
   cloudSyncTimer = setTimeout(async () => {
+    cloudSyncTimer = null;
     try {
       await saveGoogleCloudState();
+      cloudSyncStatusMessage = "Changes saved to your account.";
     } catch (error) {
       console.error("Could not sync closet data to Google account:", error);
+      cloudSyncStatusMessage = `Save failed: ${error.message || "Check your connection and Firestore rules."}`;
     }
+    updateGoogleAuthUi();
   }, 350);
 }
 
-async function saveGoogleCloudState() {
+function saveGoogleCloudState() {
   if (!currentGoogleUser || !firebaseDb) {
-    return;
+    return Promise.reject(new Error("Sign in before saving to your account."));
   }
 
+  const user = currentGoogleUser;
+  const database = firebaseDb;
   const payload = {
     decks,
     deckNames,
@@ -155,10 +171,42 @@ async function saveGoogleCloudState() {
     galleryImages: loadGallery(),
     updatedAt: new Date().toISOString()
   };
+  const firestorePayload = removeUndefinedValues(payload);
 
-  await Promise.all([...collectImageIds(payload)].map(uploadImageToCloud));
-  await firebaseDb.collection("closet-sync").doc(currentGoogleUser.uid).set(payload);
+  const savePromise = cloudSyncPromise.catch(() => {}).then(async () => {
+    if (currentGoogleUser?.uid !== user.uid) {
+      throw new Error("Your account changed before the save could complete.");
+    }
+    await Promise.all([...collectImageIds(firestorePayload)].map((imageId) => uploadImageToCloud(imageId, user.uid)));
+    if (currentGoogleUser?.uid !== user.uid) {
+      throw new Error("Your account changed before the save could complete.");
+    }
+    await database.collection("closet-sync").doc(user.uid).set(firestorePayload);
+  });
+  cloudSyncPromise = savePromise;
+  cloudSyncPendingCount += 1;
   updateGoogleAuthUi();
+  return savePromise.finally(() => {
+    cloudSyncPendingCount = Math.max(0, cloudSyncPendingCount - 1);
+    updateGoogleAuthUi();
+  });
+}
+
+function removeUndefinedValues(value) {
+  if (Array.isArray(value)) {
+    return Array.from(value, (entry) => entry === undefined ? null : removeUndefinedValues(entry));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.keys(value).reduce((sanitized, key) => {
+      if (value[key] !== undefined) {
+        sanitized[key] = removeUndefinedValues(value[key]);
+      }
+      return sanitized;
+    }, {});
+  }
+
+  return value;
 }
 
 function collectImageIds(value, imageIds = new Set()) {
@@ -185,10 +233,12 @@ function getCloudImageDocument(userId, imageId) {
   return firebaseDb.collection("closet-sync").doc(userId).collection("images").doc(imageId);
 }
 
-async function uploadImageToCloud(imageId) {
-  const userId = currentGoogleUser?.uid;
+async function uploadImageToCloud(imageId, userId = currentGoogleUser?.uid) {
   if (!userId) {
     return;
+  }
+  if (currentGoogleUser?.uid !== userId) {
+    throw new Error("Your account changed before the image could sync.");
   }
 
   const cacheKey = `${userId}:${imageId}`;
@@ -289,6 +339,8 @@ async function loadGoogleCloudState() {
 function updateGoogleAuthUi() {
   const loginButton = document.getElementById("google-login-button");
   const logoutButton = document.getElementById("google-logout-button");
+  const saveAccountButton = document.getElementById("save-account-button");
+  const syncStatus = document.getElementById("account-sync-status");
   const authSigninShell = document.getElementById("auth-signin-shell");
   const authProfileShell = document.getElementById("auth-profile-shell");
   const profileImage = document.getElementById("google-profile-image");
@@ -308,7 +360,16 @@ function updateGoogleAuthUi() {
       loginButton.textContent = "Google sync not ready";
     }
     if (logoutButton) logoutButton.classList.add("hidden");
+    if (saveAccountButton) saveAccountButton.disabled = true;
     return;
+  }
+
+  if (saveAccountButton) {
+    saveAccountButton.disabled = cloudSyncPendingCount > 0;
+    saveAccountButton.textContent = cloudSyncPendingCount > 0 ? "Saving…" : "Save to account";
+  }
+  if (syncStatus) {
+    syncStatus.textContent = cloudSyncStatusMessage;
   }
 
   if (currentGoogleUser) {
@@ -325,12 +386,37 @@ function updateGoogleAuthUi() {
   } else {
     authSigninShell.classList.remove("hidden");
     authProfileShell.classList.add("hidden");
+    if (saveAccountButton) saveAccountButton.disabled = true;
     if (loginButton) {
       loginButton.disabled = false;
       loginButton.textContent = "Sign in with Google";
     }
     if (logoutButton) logoutButton.classList.add("hidden");
   }
+}
+
+async function forceSaveToAccount() {
+  if (!currentGoogleUser || !firebaseDb) {
+    cloudSyncStatusMessage = "Sign in before saving to an account.";
+    updateGoogleAuthUi();
+    return;
+  }
+
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+
+  cloudSyncStatusMessage = "Saving changes to your account…";
+  updateGoogleAuthUi();
+  try {
+    await saveGoogleCloudState();
+    cloudSyncStatusMessage = "Saved to your account.";
+  } catch (error) {
+    console.error("Could not save closet data to Google account:", error);
+    cloudSyncStatusMessage = `Save failed: ${error.message || "Check your connection and Firestore rules."}`;
+  }
+  updateGoogleAuthUi();
 }
 
 async function signInWithGoogle() {
@@ -407,6 +493,10 @@ function addAuthControls() {
           <img id="google-profile-image" class="sidebar-profile-image" src="" alt="Profile" />
         </button>
         <div class="sidebar-profile-menu">
+          <div class="account-sync-menu">
+            <button id="save-account-button" type="button" class="account-save-button">Save to account</button>
+            <p id="account-sync-status" class="account-sync-status" aria-live="polite"></p>
+          </div>
           <button id="google-logout-button" type="button" class="sidebar-item logout-menu-button">Sign out</button>
         </div>
       </div>
@@ -420,6 +510,7 @@ function addAuthControls() {
   }
 
   document.getElementById("google-login-button")?.addEventListener("click", signInWithGoogle);
+  document.getElementById("save-account-button")?.addEventListener("click", forceSaveToAccount);
   document.getElementById("google-logout-button")?.addEventListener("click", signOutOfGoogle);
   updateGoogleAuthUi();
 }
