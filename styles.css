@@ -190,6 +190,11 @@ body {
   width: 100%;
 }
 
+.auth-profile-shell {
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
 .auth-signin-button {
   width: 100%;
   text-align: center;
@@ -245,13 +250,10 @@ body {
 }
 
 .account-sync-menu {
-  width: 14rem;
-  margin-bottom: 0.4rem;
-  padding: 0.55rem;
-  border: 1px solid #e3e3e3;
-  border-radius: 0.75rem;
-  background: white;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
 }
 
 .account-save-button {
@@ -269,11 +271,15 @@ body {
 }
 
 .account-sync-status {
-  margin: 0.45rem 0 0;
+  margin: 0;
   color: #555;
   font-size: 0.75rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.account-sync-status:empty {
+  display: none;
 }
 
 .sidebar-profile:hover .sidebar-profile-menu,

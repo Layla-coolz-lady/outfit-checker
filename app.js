@@ -493,12 +493,12 @@ function addAuthControls() {
           <img id="google-profile-image" class="sidebar-profile-image" src="" alt="Profile" />
         </button>
         <div class="sidebar-profile-menu">
-          <div class="account-sync-menu">
-            <button id="save-account-button" type="button" class="account-save-button">Save to account</button>
-            <p id="account-sync-status" class="account-sync-status" aria-live="polite"></p>
-          </div>
           <button id="google-logout-button" type="button" class="sidebar-item logout-menu-button">Sign out</button>
         </div>
+      </div>
+      <div class="account-sync-menu">
+        <button id="save-account-button" type="button" class="account-save-button">Save to account</button>
+        <p id="account-sync-status" class="account-sync-status" aria-live="polite"></p>
       </div>
     </div>
   `;
