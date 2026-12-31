@@ -3342,6 +3342,7 @@ function openFavoriteOutfitDetails(outfitIndex) {
         <button type="button" class="details-edit-btn" aria-label="Edit outfit name">Edit</button>
         <button type="button" class="favorite-outfit-delete-btn danger hidden" aria-label="Delete saved outfit">Delete outfit</button>
       </div>
+      <p class="missing-outfit-message hidden" role="status"></p>
       <div class="favorite-outfit-display"><h2 class="favorite-outfit-details-name"></h2><div class="favorite-outfit-detail-items"></div></div>
       <form class="favorite-outfit-edit-form hidden"><label for="favorite-outfit-name-input">Outfit name</label><input id="favorite-outfit-name-input" type="text" maxlength="80" placeholder="Outfit name" /><div class="modal-actions"><button type="button" class="favorite-outfit-cancel">Cancel</button><button type="submit">Save</button></div></form>
     </div>`;
@@ -3351,6 +3352,7 @@ function openFavoriteOutfitDetails(outfitIndex) {
   const display = modal.querySelector(".favorite-outfit-display");
   const editForm = modal.querySelector(".favorite-outfit-edit-form");
   const nameInput = modal.querySelector("#favorite-outfit-name-input");
+  const missingMessage = modal.querySelector(".missing-outfit-message");
   const deleteOutfitButton = modal.querySelector(".favorite-outfit-delete-btn");
   const editButton = modal.querySelector(".details-edit-btn");
   const getOutfitName = () => favoriteOutfits[outfitIndex]?.name || `Outfit ${outfitIndex + 1}`;
@@ -3388,15 +3390,18 @@ function openFavoriteOutfitDetails(outfitIndex) {
 
   const renderItems = () => {
     itemList.innerHTML = "";
-    if (!outfit.items.length) {
+    const { availableItems, missingCount } = getOutfitAvailability(outfit);
+    missingMessage.textContent = getOutfitMissingMessage(missingCount);
+    missingMessage.classList.toggle("hidden", missingCount === 0);
+    if (!availableItems.length) {
       const emptyMessage = document.createElement("p");
       emptyMessage.className = "empty-message";
-      emptyMessage.textContent = "This outfit is empty.";
+      emptyMessage.textContent = outfit.items.length ? "No saved items are available in your closet." : "This outfit is empty.";
       itemList.appendChild(emptyMessage);
       return;
     }
 
-    outfit.items.forEach((item, itemPosition) => {
+    availableItems.forEach(({ item, itemPosition }) => {
       const itemRow = document.createElement("div");
       itemRow.className = "favorite-outfit-detail-item";
       const image = document.createElement("img");
@@ -3548,17 +3553,35 @@ function getOutfitSource(item) {
   return item.imageId ? { imageId: item.imageId } : { src: item.src };
 }
 
+function getOutfitAvailability(outfit) {
+  const items = Array.isArray(outfit.items) ? outfit.items : [];
+  const availableItems = items
+    .map((item, itemPosition) => ({
+      item: typeof item === "string" ? { src: item } : item,
+      itemPosition
+    }))
+    .filter(({ item }) => findOutfitItemReference(item));
+  return { availableItems, missingCount: items.length - availableItems.length };
+}
+
+function getOutfitMissingMessage(missingCount) {
+  if (!missingCount) return "";
+  return missingCount === 1 ? "Missing an item" : `Missing (${missingCount}) items`;
+}
+
 function findOutfitItemReference(boardItem) {
-  if (boardItem.deckName !== undefined && Number.isInteger(boardItem.itemIndex) && decks[boardItem.deckName]?.[boardItem.itemIndex]) {
+  const matchesClosetItem = (item) => {
+    if (typeof item === "string") return item === boardItem.src;
+    if (!item || typeof item !== "object") return false;
+    return (boardItem.imageId && item.imageId === boardItem.imageId) || (boardItem.src && item.src === boardItem.src);
+  };
+
+  if (typeof boardItem.deckName === "string" && Number.isInteger(boardItem.itemIndex) && matchesClosetItem(decks[boardItem.deckName]?.[boardItem.itemIndex])) {
     return { deckName: boardItem.deckName, itemIndex: boardItem.itemIndex };
   }
 
   for (const deckName of deckNames) {
-    const itemIndex = decks[deckName].findIndex((item) => {
-      if (typeof item === "string") return item === boardItem.src;
-      if (!item || typeof item !== "object") return false;
-      return (boardItem.imageId && item.imageId === boardItem.imageId) || (boardItem.src && item.src === boardItem.src);
-    });
+    const itemIndex = decks[deckName].findIndex(matchesClosetItem);
     if (itemIndex >= 0) return { deckName, itemIndex };
   }
   return null;
@@ -3592,6 +3615,7 @@ function showOutfitMaker() {
         <button type="button" id="clear-outfit-button" class="clear-outfit-button" aria-label="Clear outfit board">Clear</button>
         <button type="button" id="add-outfit-button" aria-label="Add clothing item">+</button>
       </div>
+      <p id="missing-outfit-message" class="missing-outfit-message hidden" role="status"></p>
       <p id="outfit-help" class="outfit-help" aria-live="polite"></p>
       <div id="outfit-display" class="outfit-display">
         <p class="outfit-empty-message">Add up to 10 clothing items to build an outfit.</p>
@@ -3602,6 +3626,7 @@ function showOutfitMaker() {
   addAuthControls();
   const display = document.getElementById("outfit-display");
   const outfitHelp = document.getElementById("outfit-help");
+  const missingOutfitMessage = document.getElementById("missing-outfit-message");
   if (outfitHelp) {
     outfitHelp.textContent = getOutfitMakerInstructions();
   }
@@ -3642,12 +3667,15 @@ function showOutfitMaker() {
           return;
         }
 
-        outfitBoardItems = chosenOutfit.items.map((item, itemIndex) => ({
+        const { availableItems, missingCount } = getOutfitAvailability(chosenOutfit);
+        outfitBoardItems = availableItems.map(({ item }, itemIndex) => ({
           ...item,
           x: Number.isFinite(Number(item.x)) ? Number(item.x) : 12 + (itemIndex % 4) * 22,
           y: Number.isFinite(Number(item.y)) ? Number(item.y) : 12 + Math.floor(itemIndex / 4) * 28,
           scale: Number(item.scale) || 1
         }));
+        missingOutfitMessage.textContent = getOutfitMissingMessage(missingCount);
+        missingOutfitMessage.classList.toggle("hidden", missingCount === 0);
         window.lastSpawnedOutfitRef = {
           id: chosenOutfit.id,
           index: outfitIndex,
@@ -3926,6 +3954,8 @@ function showOutfitMaker() {
     }
     outfitBoardItems = [];
     window.lastSpawnedOutfitRef = null;
+    missingOutfitMessage.textContent = "";
+    missingOutfitMessage.classList.add("hidden");
     saveOutfitBoard();
     renderBoard();
   });
@@ -4500,15 +4530,20 @@ function showOutfitsPage() {
     <section class="deck favorite-outfits-deck">
       <div class="deck-header"><h2>Your Outfits (${favoriteOutfits.length})</h2></div>
       <div class="favorite-outfit-list">
-        ${favoriteOutfits.map((outfit, index) => `
-          <div class="saved-outfit-entry">
-            <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${index}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${isIos() ? heartSvg() : (outfit.favorite ? "❤" : "♡")}</button>
-            <button type="button" class="favorite-outfit-card" data-outfit-index="${index}" aria-label="View outfit ${index + 1}">
-              <span class="favorite-outfit-collage" data-outfit-images="${index}"></span>
-              <span class="favorite-outfit-name">${escapeHtmlAttribute(outfit.name || `Outfit ${index + 1}`)}</span>
-            </button>
-          </div>
-        `).join("")}
+        ${favoriteOutfits.map((outfit, index) => {
+          const missingCount = getOutfitAvailability(outfit).missingCount;
+          const missingMessage = getOutfitMissingMessage(missingCount);
+          return `
+            <div class="saved-outfit-entry${missingCount ? " has-missing-items" : ""}">
+              <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${index}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${isIos() ? heartSvg() : (outfit.favorite ? "❤" : "♡")}</button>
+              ${missingCount ? `<span class="missing-outfit-indicator" role="img" aria-label="${missingMessage}" title="${missingMessage}"></span>` : ""}
+              <button type="button" class="favorite-outfit-card" data-outfit-index="${index}" aria-label="View outfit ${index + 1}">
+                <span class="favorite-outfit-collage" data-outfit-images="${index}"></span>
+                <span class="favorite-outfit-name">${escapeHtmlAttribute(outfit.name || `Outfit ${index + 1}`)}</span>
+              </button>
+            </div>
+          `;
+        }).join("")}
       </div>
     </section>` : `
     <section class="deck favorite-outfits-deck">
@@ -4654,9 +4689,12 @@ function showFavoritesPage() {
       <div class="favorite-outfit-list">
         ${favoritedOutfits.map((outfit, index) => {
           const outfitIndex = favoriteOutfits.indexOf(outfit);
+          const missingCount = getOutfitAvailability(outfit).missingCount;
+          const missingMessage = getOutfitMissingMessage(missingCount);
           return `
-            <div class="saved-outfit-entry">
+            <div class="saved-outfit-entry${missingCount ? " has-missing-items" : ""}">
               <button type="button" class="outfit-favorite-toggle ${outfit.favorite ? "filled" : ""}" data-outfit-index="${outfitIndex}" aria-label="${outfit.favorite ? "Unfavorite outfit" : "Favorite outfit"}">${isIos() ? heartSvg() : (outfit.favorite ? "❤" : "♡")}</button>
+              ${missingCount ? `<span class="missing-outfit-indicator" role="img" aria-label="${missingMessage}" title="${missingMessage}"></span>` : ""}
               <button type="button" class="favorite-outfit-card" data-outfit-index="${outfitIndex}" aria-label="View favorite outfit ${index + 1}">
                 <span class="favorite-outfit-collage" data-outfit-images="${outfitIndex}"></span>
                 <span class="favorite-outfit-name">${escapeHtmlAttribute(outfit.name || `Outfit ${outfitIndex + 1}`)}</span>
