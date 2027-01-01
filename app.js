@@ -2105,12 +2105,26 @@ function loadColorTheme() {
   const savedTheme = localStorage.getItem(COLOR_THEME_KEY);
   if (
     savedTheme === "light" ||
+    savedTheme === "dark" ||
+    savedTheme === "gray" ||
     savedTheme === "bright-red" ||
+    savedTheme === "dark-red" ||
+    savedTheme === "dark-orange" ||
+    savedTheme === "dark-yellow" ||
+    savedTheme === "dark-green" ||
+    savedTheme === "dark-blue" ||
+    savedTheme === "dark-purple" ||
     savedTheme === "bright-orange" ||
     savedTheme === "bright-yellow" ||
     savedTheme === "bright-green" ||
     savedTheme === "bright-blue" ||
-    savedTheme === "bright-purple"
+    savedTheme === "bright-purple" ||
+    savedTheme === "pastel-red" ||
+    savedTheme === "pastel-orange" ||
+    savedTheme === "pastel-yellow" ||
+    savedTheme === "pastel-green" ||
+    savedTheme === "pastel-blue" ||
+    savedTheme === "pastel-purple"
   ) {
     return savedTheme;
   }
@@ -4270,23 +4284,65 @@ function showAccountPage() {
     if (index === 0) {
       return `<button type="button" class="theme-swatch theme-swatch-light" data-color-theme="light" aria-label="Light theme" aria-pressed="${loadColorTheme() === "light"}"></button>`;
     }
+    if (index === 1) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-mode" data-color-theme="dark" aria-label="Dark mode" aria-pressed="${loadColorTheme() === "dark"}"></button>`;
+    }
+    if (index === 2) {
+      return `<button type="button" class="theme-swatch theme-swatch-gray" data-color-theme="gray" aria-label="Gray theme" aria-pressed="${loadColorTheme() === "gray"}"></button>`;
+    }
     if (index === 3) {
       return `<button type="button" class="theme-swatch theme-swatch-bright-red" data-color-theme="bright-red" aria-label="Bright red theme" aria-pressed="${loadColorTheme() === "bright-red"}"></button>`;
+    }
+    if (index === 4) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-red" data-color-theme="dark-red" aria-label="Dark red theme" aria-pressed="${loadColorTheme() === "dark-red"}"></button>`;
+    }
+    if (index === 5) {
+      return `<button type="button" class="theme-swatch theme-swatch-pastel-red" data-color-theme="pastel-red" aria-label="Pastel red theme" aria-pressed="${loadColorTheme() === "pastel-red"}"></button>`;
     }
     if (index === 6) {
       return `<button type="button" class="theme-swatch theme-swatch-bright-orange" data-color-theme="bright-orange" aria-label="Bright orange theme" aria-pressed="${loadColorTheme() === "bright-orange"}"></button>`;
     }
+    if (index === 7) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-orange" data-color-theme="dark-orange" aria-label="Dark orange theme" aria-pressed="${loadColorTheme() === "dark-orange"}"></button>`;
+    }
+    if (index === 8) {
+      return `<button type="button" class="theme-swatch theme-swatch-pastel-orange" data-color-theme="pastel-orange" aria-label="Pastel orange theme" aria-pressed="${loadColorTheme() === "pastel-orange"}"></button>`;
+    }
     if (index === 9) {
       return `<button type="button" class="theme-swatch theme-swatch-bright-yellow" data-color-theme="bright-yellow" aria-label="Bright yellow theme" aria-pressed="${loadColorTheme() === "bright-yellow"}"></button>`;
+    }
+    if (index === 10) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-yellow" data-color-theme="dark-yellow" aria-label="Dark yellow theme" aria-pressed="${loadColorTheme() === "dark-yellow"}"></button>`;
+    }
+    if (index === 11) {
+      return `<button type="button" class="theme-swatch theme-swatch-pastel-yellow" data-color-theme="pastel-yellow" aria-label="Pastel yellow theme" aria-pressed="${loadColorTheme() === "pastel-yellow"}"></button>`;
     }
     if (index === 12) {
       return `<button type="button" class="theme-swatch theme-swatch-bright-green" data-color-theme="bright-green" aria-label="Bright green theme" aria-pressed="${loadColorTheme() === "bright-green"}"></button>`;
     }
+    if (index === 13) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-green" data-color-theme="dark-green" aria-label="Dark green theme" aria-pressed="${loadColorTheme() === "dark-green"}"></button>`;
+    }
+    if (index === 14) {
+      return `<button type="button" class="theme-swatch theme-swatch-pastel-green" data-color-theme="pastel-green" aria-label="Pastel green theme" aria-pressed="${loadColorTheme() === "pastel-green"}"></button>`;
+    }
     if (index === 15) {
       return `<button type="button" class="theme-swatch theme-swatch-bright-blue" data-color-theme="bright-blue" aria-label="Bright blue theme" aria-pressed="${loadColorTheme() === "bright-blue"}"></button>`;
     }
+    if (index === 16) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-blue" data-color-theme="dark-blue" aria-label="Dark blue theme" aria-pressed="${loadColorTheme() === "dark-blue"}"></button>`;
+    }
+    if (index === 17) {
+      return `<button type="button" class="theme-swatch theme-swatch-pastel-blue" data-color-theme="pastel-blue" aria-label="Pastel blue theme" aria-pressed="${loadColorTheme() === "pastel-blue"}"></button>`;
+    }
     if (index === 18) {
       return `<button type="button" class="theme-swatch theme-swatch-bright-purple" data-color-theme="bright-purple" aria-label="Bright purple theme" aria-pressed="${loadColorTheme() === "bright-purple"}"></button>`;
+    }
+    if (index === 19) {
+      return `<button type="button" class="theme-swatch theme-swatch-dark-purple" data-color-theme="dark-purple" aria-label="Dark purple theme" aria-pressed="${loadColorTheme() === "dark-purple"}"></button>`;
+    }
+    if (index === 20) {
+      return `<button type="button" class="theme-swatch theme-swatch-pastel-purple" data-color-theme="pastel-purple" aria-label="Pastel purple theme" aria-pressed="${loadColorTheme() === "pastel-purple"}"></button>`;
     }
     return `<button type="button" class="theme-swatch" aria-label="Theme row ${row}, column ${column} unavailable" disabled></button>`;
   }).join("");
