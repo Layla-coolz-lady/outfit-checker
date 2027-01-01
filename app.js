@@ -2,6 +2,7 @@
 const IMAGE_GALLERY_KEY = "clothing-image-gallery";
 const GALLERY_SORT_KEY = "clothing-image-gallery-sort";
 const FAVORITE_HEART_COLOR_KEY = "favorite-heart-color";
+const FAVORITE_HEART_COLOR_LOCKED_KEY = "favorite-heart-color-locked";
 const PENDING_IMAGE_SELECTION_KEY = "clothing-pending-image-selection";
 const PENDING_IMAGE_TARGET_KEY = "clothing-pending-image-target";
 const IMAGE_DATABASE_NAME = "the-closet-images";
@@ -13,6 +14,8 @@ const TAG_GROUPS_KEY = "clothing-item-tag-groups";
 const OUTFIT_BOARD_KEY = "clothing-outfit-board";
 const FAVORITE_OUTFITS_KEY = "clothing-favorite-outfits";
 const CLOSET_VIEW_KEY = "clothing-view-mode";
+const COLOR_THEME_KEY = "clothing-color-theme";
+const DEFAULT_COLOR_THEME = "light";
 let deckNames = ["shirts", "pants", "shoes"];
 let menuButton = document.getElementById("menu-button");
 let sidebarBackdrop = document.getElementById("sidebar-backdrop");
@@ -80,6 +83,7 @@ let firebaseApp = null;
 let firebaseAuth = null;
 let firebaseDb = null;
 let currentGoogleUser = null;
+let accountProfileImageId = "";
 let cloudSyncTimer = null;
 let cloudSyncPromise = Promise.resolve();
 let cloudSyncPendingCount = 0;
@@ -109,6 +113,9 @@ function getFirebaseReady() {
 
     if (firebaseAuth && typeof firebaseAuth.onAuthStateChanged === "function") {
       firebaseAuth.onAuthStateChanged((user) => {
+        if (currentGoogleUser?.uid !== user?.uid) {
+          accountProfileImageId = "";
+        }
         currentGoogleUser = user;
         updateGoogleAuthUi();
         if (user) {
@@ -168,7 +175,9 @@ function saveGoogleCloudState() {
     outfitBoardItems,
     favoriteOutfits,
     favoriteHeartColor: loadFavoriteHeartColor(),
+    favoriteHeartColorLocked: isFavoriteHeartColorLocked(),
     galleryImages: loadGallery(),
+    profilePicture: accountProfileImageId ? { imageId: accountProfileImageId } : null,
     updatedAt: new Date().toISOString()
   };
   const firestorePayload = removeUndefinedValues(payload);
@@ -269,6 +278,34 @@ async function deleteCloudImage(imageId) {
   cloudUploadedImageIds.delete(`${userId}:${imageId}`);
 }
 
+async function deleteAllCloudImages(userId) {
+  if (!firebaseDb) {
+    return;
+  }
+  if (currentGoogleUser?.uid !== userId) {
+    throw new Error("Your account changed before the photos could be deleted.");
+  }
+
+  const imageCollection = firebaseDb.collection("closet-sync").doc(userId).collection("images");
+  const snapshot = await imageCollection.get();
+  for (let offset = 0; offset < snapshot.docs.length; offset += 500) {
+    if (currentGoogleUser?.uid !== userId) {
+      throw new Error("Your account changed before the photos could be deleted.");
+    }
+    const batch = firebaseDb.batch();
+    snapshot.docs.slice(offset, offset + 500).forEach((imageDocument) => {
+      batch.delete(imageDocument.ref);
+    });
+    await batch.commit();
+  }
+
+  for (const cacheKey of cloudUploadedImageIds) {
+    if (cacheKey.startsWith(`${userId}:`)) {
+      cloudUploadedImageIds.delete(cacheKey);
+    }
+  }
+}
+
 async function loadGoogleCloudState() {
   if (!currentGoogleUser || !firebaseDb) {
     return;
@@ -281,6 +318,7 @@ async function loadGoogleCloudState() {
   }
 
   const data = doc.data() || {};
+  accountProfileImageId = typeof data.profilePicture?.imageId === "string" ? data.profilePicture.imageId : "";
   const nextDecks = data.decks && typeof data.decks === "object" ? data.decks : cloneDefaultDecks();
   const nextDeckNames = Array.isArray(data.deckNames) ? data.deckNames.filter((name) => typeof name === "string" && name in nextDecks) : Object.keys(nextDecks);
 
@@ -318,9 +356,13 @@ async function loadGoogleCloudState() {
     favoriteOutfits = data.favoriteOutfits;
   }
 
+  if (typeof data.favoriteHeartColorLocked === "boolean") {
+    saveFavoriteHeartColorLocked(data.favoriteHeartColorLocked);
+  }
   if (typeof data.favoriteHeartColor === "string") {
     saveFavoriteHeartColor(data.favoriteHeartColor);
   }
+  applyFavoriteHeartColor();
 
   if (Array.isArray(data.galleryImages)) {
     replaceGallery(data.galleryImages);
@@ -331,6 +373,7 @@ async function loadGoogleCloudState() {
   saveOutfitBoard();
   saveFavoriteOutfits();
   renderDecks();
+  updateGoogleAuthUi();
   if (document.body && document.querySelector(".favorites-page")) {
     showFavoritesPage();
   }
@@ -345,6 +388,9 @@ function updateGoogleAuthUi() {
   const authProfileShell = document.getElementById("auth-profile-shell");
   const profileImage = document.getElementById("google-profile-image");
   const profileButton = document.getElementById("google-profile-button");
+  const accountPageProfileImage = document.getElementById("account-profile-image");
+
+  [profileImage, accountPageProfileImage].filter(Boolean).forEach(setAccountProfileImage);
 
   const isConfigured = getFirebaseReady();
 
@@ -385,10 +431,6 @@ function updateGoogleAuthUi() {
     if (profileButton) {
       profileButton.title = currentGoogleUser.displayName || currentGoogleUser.email || "Google account";
     }
-    if (profileImage) {
-      profileImage.src = currentGoogleUser.photoURL || "https://www.google.com/s2/favicons?sz=64&domain=google.com";
-      profileImage.alt = currentGoogleUser.displayName || currentGoogleUser.email || "Google profile";
-    }
     if (logoutButton) logoutButton.classList.remove("hidden");
   } else {
     authSigninShell.classList.remove("hidden");
@@ -399,6 +441,30 @@ function updateGoogleAuthUi() {
     }
     if (logoutButton) logoutButton.classList.add("hidden");
   }
+}
+
+function setAccountProfileImage(image) {
+  const googlePhotoUrl = currentGoogleUser?.photoURL || "https://www.google.com/s2/favicons?sz=64&domain=google.com";
+  image.src = googlePhotoUrl;
+  image.alt = currentGoogleUser?.displayName || currentGoogleUser?.email || "Profile picture";
+
+  const imageId = accountProfileImageId;
+  if (!imageId) {
+    return;
+  }
+
+  getStoredImage(imageId).then((imageData) => {
+    if (!imageData) {
+      throw new Error("The saved profile picture could not be found.");
+    }
+    if (image.isConnected && accountProfileImageId === imageId) {
+      image.src = imageData;
+    }
+  }).catch((error) => {
+    if (accountProfileImageId === imageId) {
+      console.error("Could not load saved profile picture:", error);
+    }
+  });
 }
 
 async function forceSaveToAccount() {
@@ -511,7 +577,7 @@ function addAuthControls() {
     </div>
     <div id="auth-profile-shell" class="auth-profile-shell hidden">
       <div class="sidebar-profile" tabindex="0">
-        <button id="google-profile-button" type="button" class="sidebar-profile-button" aria-label="Account menu">
+        <button id="google-profile-button" type="button" class="sidebar-profile-button" aria-label="Account page">
           <img id="google-profile-image" class="sidebar-profile-image" src="" alt="Profile" />
         </button>
         <div class="sidebar-profile-menu">
@@ -534,6 +600,7 @@ function addAuthControls() {
   document.getElementById("google-login-button")?.addEventListener("click", signInWithGoogle);
   document.getElementById("save-account-button")?.addEventListener("click", forceSaveToAccount);
   document.getElementById("google-logout-button")?.addEventListener("click", signOutOfGoogle);
+  document.getElementById("google-profile-button")?.addEventListener("click", showAccountPage);
   updateGoogleAuthUi();
 }
 
@@ -557,12 +624,19 @@ function resetClosetStateToDefault() {
   decks = cloneDefaultDecks();
   deckNames = ["shirts", "pants", "shoes"];
   collapsedDecks = { shirts: false, pants: false, shoes: false };
+  accountProfileImageId = "";
   closetTags = [];
+  closetTagGroups = [];
   outfitBoardItems = [];
   favoriteOutfits = [];
+  closetSearchQuery = "";
+  favoritesSearchQuery = "";
+  closetTagFilters.clear();
+  favoritesTagFilters.clear();
   localStorage.removeItem(STORAGE_KEY);
   localStorage.removeItem(IMAGE_GALLERY_KEY);
   localStorage.removeItem(TAGS_KEY);
+  localStorage.removeItem(TAG_GROUPS_KEY);
   localStorage.removeItem(OUTFIT_BOARD_KEY);
   localStorage.removeItem(FAVORITE_OUTFITS_KEY);
   localStorage.removeItem(PENDING_IMAGE_SELECTION_KEY);
@@ -1784,13 +1858,36 @@ async function moveExistingPhotosToImageStorage() {
 }
 
 function loadFavoriteHeartColor() {
+  if (isFavoriteHeartColorLocked()) {
+    return getThemeFavoriteHeartColor();
+  }
   const color = localStorage.getItem(FAVORITE_HEART_COLOR_KEY);
   return color || "#d43d4a";
 }
 
 function saveFavoriteHeartColor(color) {
+  if (isFavoriteHeartColorLocked()) {
+    color = getThemeFavoriteHeartColor();
+  }
   localStorage.setItem(FAVORITE_HEART_COLOR_KEY, color);
   scheduleGoogleCloudSync();
+}
+
+function isFavoriteHeartColorLocked() {
+  return localStorage.getItem(FAVORITE_HEART_COLOR_LOCKED_KEY) === "true";
+}
+
+function saveFavoriteHeartColorLocked(locked) {
+  if (locked) {
+    localStorage.setItem(FAVORITE_HEART_COLOR_LOCKED_KEY, "true");
+  } else {
+    localStorage.removeItem(FAVORITE_HEART_COLOR_LOCKED_KEY);
+  }
+  scheduleGoogleCloudSync();
+}
+
+function getThemeFavoriteHeartColor() {
+  return getComputedStyle(document.documentElement).getPropertyValue("--theme-favorite-color").trim();
 }
 
 function loadTags() {
@@ -2000,7 +2097,31 @@ function getViewModeName() {
 }
 
 function applyFavoriteHeartColor(color = loadFavoriteHeartColor()) {
-  document.documentElement.style.setProperty("--favorite-heart-color", color);
+  const favoriteColor = isFavoriteHeartColorLocked() ? getThemeFavoriteHeartColor() : color;
+  document.documentElement.style.setProperty("--favorite-heart-color", favoriteColor);
+}
+
+function loadColorTheme() {
+  const savedTheme = localStorage.getItem(COLOR_THEME_KEY);
+  if (
+    savedTheme === "light" ||
+    savedTheme === "bright-red" ||
+    savedTheme === "bright-orange" ||
+    savedTheme === "bright-yellow" ||
+    savedTheme === "bright-green" ||
+    savedTheme === "bright-blue" ||
+    savedTheme === "bright-purple"
+  ) {
+    return savedTheme;
+  }
+  return DEFAULT_COLOR_THEME;
+}
+
+function applyColorTheme(theme = loadColorTheme()) {
+  document.documentElement.dataset.colorTheme = theme;
+  if (isFavoriteHeartColorLocked()) {
+    applyFavoriteHeartColor();
+  }
 }
 
 function clearFavoritesSearch() {
@@ -4067,9 +4188,7 @@ function showBlankPage(message) {
       </nav>
     </aside>
     <div class="blank-page">
-      <div>
-        <p>${message}</p>
-      </div>
+      ${message ? `<p>${message}</p>` : ""}
     </div>
   `;
 
@@ -4139,6 +4258,295 @@ function showBlankPage(message) {
     pageBackButton.addEventListener("click", () => {
       showMainPage();
     });
+  }
+}
+
+function showAccountPage() {
+  currentPage = "account";
+  showBlankPage("");
+  const themeGrid = Array.from({ length: 21 }, (_, index) => {
+    const row = Math.floor(index / 3) + 1;
+    const column = (index % 3) + 1;
+    if (index === 0) {
+      return `<button type="button" class="theme-swatch theme-swatch-light" data-color-theme="light" aria-label="Light theme" aria-pressed="${loadColorTheme() === "light"}"></button>`;
+    }
+    if (index === 3) {
+      return `<button type="button" class="theme-swatch theme-swatch-bright-red" data-color-theme="bright-red" aria-label="Bright red theme" aria-pressed="${loadColorTheme() === "bright-red"}"></button>`;
+    }
+    if (index === 6) {
+      return `<button type="button" class="theme-swatch theme-swatch-bright-orange" data-color-theme="bright-orange" aria-label="Bright orange theme" aria-pressed="${loadColorTheme() === "bright-orange"}"></button>`;
+    }
+    if (index === 9) {
+      return `<button type="button" class="theme-swatch theme-swatch-bright-yellow" data-color-theme="bright-yellow" aria-label="Bright yellow theme" aria-pressed="${loadColorTheme() === "bright-yellow"}"></button>`;
+    }
+    if (index === 12) {
+      return `<button type="button" class="theme-swatch theme-swatch-bright-green" data-color-theme="bright-green" aria-label="Bright green theme" aria-pressed="${loadColorTheme() === "bright-green"}"></button>`;
+    }
+    if (index === 15) {
+      return `<button type="button" class="theme-swatch theme-swatch-bright-blue" data-color-theme="bright-blue" aria-label="Bright blue theme" aria-pressed="${loadColorTheme() === "bright-blue"}"></button>`;
+    }
+    if (index === 18) {
+      return `<button type="button" class="theme-swatch theme-swatch-bright-purple" data-color-theme="bright-purple" aria-label="Bright purple theme" aria-pressed="${loadColorTheme() === "bright-purple"}"></button>`;
+    }
+    return `<button type="button" class="theme-swatch" aria-label="Theme row ${row}, column ${column} unavailable" disabled></button>`;
+  }).join("");
+
+  const blankPage = document.querySelector(".blank-page");
+  blankPage.classList.add("account-page");
+  blankPage.innerHTML = `
+    <button type="button" id="account-profile-image-button" class="account-profile-image-button" aria-label="Change profile picture">
+      <img id="account-profile-image" class="account-profile-image" alt="Profile picture" />
+    </button>
+    <input id="account-profile-image-input" class="hidden" type="file" accept="image/*" aria-label="Choose a profile picture" />
+    <button type="button" id="account-save-button" class="account-save-button">Save</button>
+    <p id="account-save-status" class="account-sync-status" aria-live="polite"></p>
+    <button type="button" id="account-theme-button" class="account-save-button">Theme</button>
+    <div class="account-wipe-actions">
+      <button type="button" id="wipe-all-items-button" class="account-wipe-button">Wipe all items</button>
+      <button type="button" id="wipe-all-outfits-button" class="account-wipe-button">Wipe all outfits</button>
+      <button type="button" id="wipe-all-info-button" class="account-wipe-button">Wipe all info</button>
+    </div>
+    <div id="theme-picker-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="theme-picker-title">
+      <div class="modal-content theme-picker-content">
+        <h2 id="theme-picker-title">Choose a theme</h2>
+        <div class="theme-grid" role="group" aria-label="Color themes">${themeGrid}</div>
+        <div class="modal-actions">
+          <button type="button" id="close-theme-picker-button">Done</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const profileImageButton = document.getElementById("account-profile-image-button");
+  const profileImageInput = document.getElementById("account-profile-image-input");
+  const saveButton = document.getElementById("account-save-button");
+  const saveStatus = document.getElementById("account-save-status");
+  const profileImage = document.getElementById("account-profile-image");
+  const accountThemeButton = document.getElementById("account-theme-button");
+  const themePickerModal = document.getElementById("theme-picker-modal");
+  const closeThemePickerButton = document.getElementById("close-theme-picker-button");
+
+  setAccountProfileImage(profileImage);
+  profileImageButton.addEventListener("click", () => profileImageInput.click());
+  profileImageInput.addEventListener("change", async () => {
+    const file = profileImageInput.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    try {
+      if (!file.type.startsWith("image/")) {
+        throw new Error("Choose an image file.");
+      }
+
+      const imageData = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result !== "string" || !isDataUrl(reader.result)) {
+            reject(new Error("The selected file could not be read as an image."));
+            return;
+          }
+          resolve(reader.result);
+        };
+        reader.onerror = () => reject(reader.error || new Error("The selected image could not be read."));
+        reader.readAsDataURL(file);
+      });
+      accountProfileImageId = await storeImageData(imageData);
+      updateGoogleAuthUi();
+      saveStatus.textContent = "Profile picture selected. Save to keep your changes.";
+    } catch (error) {
+      console.error("Could not update profile picture:", error);
+      saveStatus.textContent = `Could not update profile picture: ${error.message || "Please try another image."}`;
+    } finally {
+      profileImageInput.value = "";
+    }
+  });
+
+  saveButton.addEventListener("click", async () => {
+    saveStatus.textContent = "Saving changes to your account…";
+    await forceSaveToAccount();
+    saveStatus.textContent = cloudSyncStatusMessage;
+  });
+  document.getElementById("wipe-all-items-button").addEventListener("click", () => openAccountWipeConfirmation("items"));
+  document.getElementById("wipe-all-outfits-button").addEventListener("click", () => openAccountWipeConfirmation("outfits"));
+  document.getElementById("wipe-all-info-button").addEventListener("click", () => openAccountWipeConfirmation("all"));
+
+  accountThemeButton.addEventListener("click", () => {
+    themePickerModal.classList.remove("hidden");
+    themePickerModal.querySelector('.theme-swatch[aria-pressed="true"]').focus();
+  });
+  closeThemePickerButton.addEventListener("click", () => themePickerModal.classList.add("hidden"));
+  themePickerModal.addEventListener("click", (event) => {
+    if (event.target === themePickerModal) {
+      themePickerModal.classList.add("hidden");
+    }
+  });
+  const colorThemeSwatches = themePickerModal.querySelectorAll(".theme-swatch[data-color-theme]");
+  const selectColorTheme = (selectedTheme) => {
+    localStorage.setItem(COLOR_THEME_KEY, selectedTheme);
+    applyColorTheme(selectedTheme);
+    if (isFavoriteHeartColorLocked()) {
+      saveFavoriteHeartColor(loadFavoriteHeartColor());
+    }
+    colorThemeSwatches.forEach((swatch) => {
+      swatch.setAttribute("aria-pressed", String(swatch.dataset.colorTheme === selectedTheme));
+    });
+    themePickerModal.classList.add("hidden");
+    accountThemeButton.focus();
+  };
+  colorThemeSwatches.forEach((swatch) => {
+    swatch.addEventListener("click", () => selectColorTheme(swatch.dataset.colorTheme));
+  });
+}
+
+function openAccountWipeConfirmation(wipeType) {
+  const wipeOptions = {
+    items: {
+      title: "Wipe all items?",
+      warning: "This deletes every item in your closet. Categories, outfits, and gallery photos will stay.",
+      confirmLabel: "Wipe all items",
+      successMessage: "All closet items were deleted.",
+      run: wipeAllItems
+    },
+    outfits: {
+      title: "Wipe all outfits?",
+      warning: "This deletes the outfit board and all saved outfits. Your closet items and photos will stay.",
+      confirmLabel: "Wipe all outfits",
+      successMessage: "All outfits were deleted.",
+      run: wipeAllOutfits
+    },
+    all: {
+      title: "Wipe all info?",
+      warning: "This deletes all closet items, outfits, and photos, including your custom profile picture. It also resets your favorite heart color and returns the app to its defaults. This cannot be undone.",
+      confirmLabel: "Wipe all info",
+      successMessage: "Everything was reset to the default starting point.",
+      run: wipeAllInformation
+    }
+  };
+  const option = wipeOptions[wipeType];
+  if (!option) {
+    return;
+  }
+
+  const modal = document.createElement("div");
+  modal.className = "modal";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "account-wipe-title");
+  modal.innerHTML = `
+    <div class="modal-content">
+      <h2 id="account-wipe-title"></h2>
+      <p class="account-wipe-warning"></p>
+      <div class="modal-actions">
+        <button type="button" class="account-wipe-cancel">Cancel</button>
+        <button type="button" class="account-wipe-confirm danger"></button>
+      </div>
+    </div>
+  `;
+  modal.querySelector("#account-wipe-title").textContent = option.title;
+  modal.querySelector(".account-wipe-warning").textContent = option.warning;
+  const cancelButton = modal.querySelector(".account-wipe-cancel");
+  const confirmButton = modal.querySelector(".account-wipe-confirm");
+  confirmButton.textContent = option.confirmLabel;
+  const closeModal = () => modal.remove();
+  cancelButton.addEventListener("click", closeModal);
+  confirmButton.addEventListener("click", async () => {
+    closeModal();
+    const status = document.getElementById("account-save-status");
+    if (status) {
+      status.textContent = "Wiping data…";
+    }
+    try {
+      await option.run();
+      const currentStatus = document.getElementById("account-save-status");
+      if (currentStatus) {
+        currentStatus.textContent = option.successMessage;
+      }
+    } catch (error) {
+      console.error(`Could not ${wipeType === "all" ? "wipe all information" : `wipe ${wipeType}`}:`, error);
+      const currentStatus = document.getElementById("account-save-status");
+      if (currentStatus) {
+        currentStatus.textContent = `Could not finish wiping data: ${error.message || "Please try again."}`;
+      }
+    }
+  });
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) {
+      closeModal();
+    }
+  });
+  document.body.appendChild(modal);
+  confirmButton.focus();
+}
+
+async function saveAccountWipeState(expectedUserId = currentGoogleUser?.uid) {
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+  if ((currentGoogleUser?.uid || "") !== (expectedUserId || "")) {
+    throw new Error("Your account changed before the changes could be saved.");
+  }
+  if (currentGoogleUser && firebaseDb) {
+    await saveGoogleCloudState();
+  }
+}
+
+async function wipeAllItems() {
+  Object.keys(decks).forEach((deckName) => {
+    decks[deckName] = [];
+  });
+  saveDecks();
+  if (document.querySelector(".deck-grid")) {
+    renderDecks();
+  }
+  await saveAccountWipeState();
+}
+
+async function wipeAllOutfits() {
+  outfitBoardItems = [];
+  favoriteOutfits = [];
+  window.lastSpawnedOutfitRef = null;
+  saveOutfitBoard();
+  saveFavoriteOutfits();
+  await saveAccountWipeState();
+}
+
+async function wipeAllInformation() {
+  const userId = currentGoogleUser?.uid;
+  if (cloudSyncTimer) {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+  }
+  try {
+    await cloudSyncPromise;
+  } catch (error) {
+    console.error("A previous account save failed before wiping all information:", error);
+  }
+  if ((currentGoogleUser?.uid || "") !== (userId || "")) {
+    throw new Error("Your account changed before all information could be wiped.");
+  }
+
+  await clearAllLocalImageData();
+  if ((currentGoogleUser?.uid || "") !== (userId || "")) {
+    throw new Error("Your account changed before all information could be wiped.");
+  }
+  localStorage.removeItem(FAVORITE_HEART_COLOR_LOCKED_KEY);
+  resetClosetStateToDefault();
+  closetViewMode = "list";
+  localStorage.removeItem(CLOSET_VIEW_KEY);
+  localStorage.removeItem(GALLERY_SORT_KEY);
+  localStorage.removeItem(COLOR_THEME_KEY);
+  applyColorTheme(DEFAULT_COLOR_THEME);
+  window.lastSpawnedOutfitRef = null;
+  updateGoogleAuthUi();
+  await saveAccountWipeState(userId);
+
+  if (userId && firebaseDb) {
+    if (currentGoogleUser?.uid !== userId) {
+      throw new Error("Your account changed before all account data could be deleted.");
+    }
+    await deleteAllCloudImages(userId);
   }
 }
 
@@ -4632,6 +5040,7 @@ function showOutfitsPage() {
 
 function showFavoritesPage() {
   currentPage = "favorites";
+  const favoriteHeartColorLocked = isFavoriteHeartColorLocked();
   applyFavoriteHeartColor();
   const searchQuery = favoritesSearchQuery.trim();
   let visibleFavoriteCount = 0;
@@ -4746,7 +5155,9 @@ function showFavoritesPage() {
         <h2 id="heart-color-title">Heart color</h2>
         <label class="color-picker-label" for="heart-color-input">Choose a color</label>
         <input id="heart-color-input" type="color" value="${escapeHtmlAttribute(loadFavoriteHeartColor())}" />
-        <div class="modal-actions">
+        <div class="modal-actions heart-color-modal-actions">
+          <button type="button" id="attach-heart-color-theme-button">Attach to theme</button>
+          <button type="button" id="favorite-heart-color-lock-button" class="heart-color-lock-button" aria-label="${favoriteHeartColorLocked ? "Unlock favorite hearts from the theme" : "Lock favorite hearts to the theme"}" aria-pressed="${favoriteHeartColorLocked}">${favoriteHeartColorLocked ? "🔒" : "🔓"}</button>
           <button type="button" id="close-heart-color-button">Done</button>
         </div>
       </div>
@@ -4800,7 +5211,18 @@ function showFavoritesPage() {
   const heartColorButton = document.getElementById("heart-color-button");
   const heartColorModal = document.getElementById("heart-color-modal");
   const heartColorInput = document.getElementById("heart-color-input");
+  const attachHeartColorToThemeButton = document.getElementById("attach-heart-color-theme-button");
+  const heartColorLockButton = document.getElementById("favorite-heart-color-lock-button");
   const closeHeartColorButton = document.getElementById("close-heart-color-button");
+  const updateHeartColorLockButton = () => {
+    const locked = isFavoriteHeartColorLocked();
+    heartColorLockButton.textContent = locked ? "🔒" : "🔓";
+    heartColorLockButton.setAttribute("aria-label", locked ? "Unlock favorite hearts from the theme" : "Lock favorite hearts to the theme");
+    heartColorLockButton.setAttribute("aria-pressed", String(locked));
+    heartColorInput.disabled = locked;
+  };
+
+  updateHeartColorLockButton();
 
   if (favoritesSearch) {
     favoritesSearch.value = favoritesSearchQuery;
@@ -4839,8 +5261,47 @@ function showFavoritesPage() {
 
   if (heartColorInput) {
     heartColorInput.addEventListener("input", () => {
+      if (isFavoriteHeartColorLocked()) {
+        return;
+      }
       saveFavoriteHeartColor(heartColorInput.value);
       applyFavoriteHeartColor(heartColorInput.value);
+    });
+  }
+
+  if (attachHeartColorToThemeButton && heartColorInput) {
+    attachHeartColorToThemeButton.addEventListener("click", () => {
+      const themeFavoriteColor = getComputedStyle(document.documentElement)
+        .getPropertyValue("--theme-favorite-color")
+        .trim();
+      if (!/^#[0-9a-f]{6}$/i.test(themeFavoriteColor)) {
+        alert("The current theme does not provide a valid matching heart color.");
+        return;
+      }
+
+      heartColorInput.value = themeFavoriteColor;
+      saveFavoriteHeartColor(themeFavoriteColor);
+      applyFavoriteHeartColor(themeFavoriteColor);
+    });
+  }
+
+  if (heartColorLockButton && heartColorInput) {
+    heartColorLockButton.addEventListener("click", () => {
+      const locked = !isFavoriteHeartColorLocked();
+      if (locked) {
+        const themeFavoriteColor = getThemeFavoriteHeartColor();
+        if (!/^#[0-9a-f]{6}$/i.test(themeFavoriteColor)) {
+          alert("The current theme does not provide a valid matching heart color.");
+          return;
+        }
+        saveFavoriteHeartColorLocked(true);
+        heartColorInput.value = themeFavoriteColor;
+        saveFavoriteHeartColor(themeFavoriteColor);
+        applyFavoriteHeartColor(themeFavoriteColor);
+      } else {
+        saveFavoriteHeartColorLocked(false);
+      }
+      updateHeartColorLockButton();
     });
   }
 
@@ -4955,6 +5416,7 @@ function closeSidebar() {
 }
 
 async function initializeApp() {
+  applyColorTheme();
   applyFavoriteHeartColor();
   try {
     await moveExistingPhotosToImageStorage();

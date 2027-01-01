@@ -378,6 +378,75 @@ body {
   justify-content: center;
 }
 
+.blank-page.account-page {
+  min-height: calc(100vh - 4rem);
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 1rem;
+  padding: 0.5rem 1rem 1rem;
+}
+
+.account-profile-image-button {
+  width: 8rem;
+  height: 8rem;
+  padding: 0;
+  border: 3px solid #d8e3ff;
+  border-radius: 50%;
+  background: #e8eefc;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.account-profile-image-button:focus-visible {
+  outline: 3px solid #1a73e8;
+  outline-offset: 3px;
+}
+
+.account-profile-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.account-page .account-save-button {
+  width: 10rem;
+  cursor: pointer;
+}
+
+.account-page .account-sync-status {
+  max-width: 20rem;
+  text-align: center;
+}
+
+.account-wipe-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  width: min(100%, 22rem);
+  margin-top: 1rem;
+}
+
+.account-wipe-button {
+  min-height: 2.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e2a5a8;
+  border-radius: 0.55rem;
+  background: #fff1f1;
+  color: #a12222;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-wipe-button:hover {
+  background: #ffdede;
+}
+
+.account-wipe-warning {
+  line-height: 1.5;
+}
+
 .gallery-page {
   padding: 2rem;
   display: flex;
@@ -1347,6 +1416,11 @@ li .content {
   cursor: pointer;
 }
 
+#heart-color-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .deck-header {
   display: flex;
   align-items: center;
@@ -1415,6 +1489,16 @@ li .content {
   justify-content: flex-end;
   gap: 0.75rem;
   margin-top: 1rem;
+}
+
+.heart-color-modal-actions {
+  flex-wrap: wrap;
+}
+
+.modal-content .heart-color-lock-button {
+  min-width: 3rem !important;
+  padding: 0.65rem 0.5rem;
+  font-size: 1.1rem;
 }
 
 button.danger {
@@ -2498,4 +2582,315 @@ button {
   .outfit-display {
     min-height: 400px;
   }
+}
+
+:root {
+  --theme-page-background: #ffffff;
+  --theme-category-background: #ffffff;
+  --theme-item-background: #f1f1f1;
+  --theme-image-background: #d1d1d1;
+  --theme-control-background: #ececec;
+  --theme-hover-background: #e2e2e2;
+  --theme-text: #303030;
+  --theme-favorite-color: #555555;
+  --theme-border: #b8b8b8;
+}
+
+:root[data-color-theme="bright-red"] {
+  --theme-page-background: #f01824;
+  --theme-category-background: #ff575f;
+  --theme-item-background: #ff7b82;
+  --theme-image-background: #eeeeee;
+  --theme-control-background: #ffafb3;
+  --theme-hover-background: #ffc3c6;
+  --theme-text: #260205;
+  --theme-favorite-color: #79000a;
+  --theme-border: #d52b35;
+}
+
+:root[data-color-theme="bright-orange"] {
+  --theme-page-background: #ff7b00;
+  --theme-category-background: #ff9638;
+  --theme-item-background: #ffac5e;
+  --theme-image-background: #eeeeee;
+  --theme-control-background: #ffc080;
+  --theme-hover-background: #ffd2a6;
+  --theme-text: #2b1500;
+  --theme-favorite-color: #7a3100;
+  --theme-border: #e66e00;
+}
+
+:root[data-color-theme="bright-yellow"] {
+  --theme-page-background: #ffcf0a;
+  --theme-category-background: #ffdf42;
+  --theme-item-background: #ffe86b;
+  --theme-image-background: #eeeeee;
+  --theme-control-background: #fff0a8;
+  --theme-hover-background: #fff5c8;
+  --theme-text: #302600;
+  --theme-favorite-color: #725900;
+  --theme-border: #dcad00;
+}
+
+:root[data-color-theme="bright-green"] {
+  --theme-page-background: #00f40a;
+  --theme-category-background: #3bff45;
+  --theme-item-background: #7cff83;
+  --theme-image-background: #eeeeee;
+  --theme-control-background: #b4ffb8;
+  --theme-hover-background: #d4ffd7;
+  --theme-text: #082e17;
+  --theme-favorite-color: #007c08;
+  --theme-border: #00c40b;
+}
+
+:root[data-color-theme="bright-blue"] {
+  --theme-page-background: #0077ff;
+  --theme-category-background: #318cff;
+  --theme-item-background: #6eabff;
+  --theme-image-background: #eeeeee;
+  --theme-control-background: #a8ceff;
+  --theme-hover-background: #c8e0ff;
+  --theme-text: #000b1c;
+  --theme-favorite-color: #00458f;
+  --theme-border: #005fce;
+}
+
+:root[data-color-theme="bright-purple"] {
+  --theme-page-background: #ba00ff;
+  --theme-category-background: #c433ff;
+  --theme-item-background: #d67aff;
+  --theme-image-background: #eeeeee;
+  --theme-control-background: #e4b3ff;
+  --theme-hover-background: #f0d1ff;
+  --theme-text: #000000;
+  --theme-favorite-color: #580078;
+  --theme-border: #9700d1;
+}
+
+body {
+  background: var(--theme-page-background);
+}
+
+body,
+body * {
+  color: var(--theme-text) !important;
+}
+
+.sidebar,
+.auth-root,
+.auth-controls,
+.logout-menu-button,
+.modal-content,
+.outfit-details-content,
+.item-details-content,
+.deck,
+.gallery-item,
+.favorite-outfit-card,
+.favorite-outfit-detail-item,
+.favorite-outfit-collage,
+.saved-outfits-menu,
+.outfit-display,
+.outfit-item-choice,
+.details-scale-control,
+.image-edit-preview-shell,
+.tag-filter-group,
+.search-tag-filter-panel,
+#tag-manager-modal .tag-group-row {
+  background-color: var(--theme-category-background) !important;
+  border-color: var(--theme-border) !important;
+}
+
+li,
+.favorite-outfit-detail-item,
+.favorite-outfit-item-note,
+.sidebar-item,
+.account-save-button,
+.account-wipe-button,
+.account-profile-image-button,
+.item-tag,
+.search-tag-filter-panel .tag-filter-chip,
+.tag-manager-content .tag-manager-item,
+.tag-create-form,
+.outfit-picker-content select {
+  background-color: var(--theme-item-background) !important;
+  border-color: var(--theme-border) !important;
+}
+
+button:not(.favorite-toggle):not(.details-favorite-heart):not(.heart-color-button):not(.sidebar-close),
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]),
+select,
+textarea {
+  background-color: var(--theme-control-background) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
+}
+
+button:not(.favorite-toggle):not(.details-favorite-heart):not(.heart-color-button):not(.sidebar-close):hover {
+  background-color: var(--theme-hover-background) !important;
+}
+
+.deck.edit-mode,
+.search-tag-filter-panel .tag-filter-chip.include,
+.search-tag-filter-panel .tag-filter-chip.exclude,
+.favorite-outfit-detail-item .favorite-outfit-item-note:hover,
+.favorite-outfit-card:hover,
+.saved-outfit-option:hover,
+.outfit-item-choice:hover {
+  background-color: var(--theme-item-background) !important;
+}
+
+.deck ul {
+  scrollbar-color: var(--theme-border) var(--theme-item-background);
+}
+
+.deck ul::-webkit-scrollbar-track {
+  background: var(--theme-item-background);
+}
+
+.deck ul::-webkit-scrollbar-thumb,
+.deck-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--theme-border), var(--theme-category-background));
+}
+
+.deck-scrollbar-track {
+  background: rgba(38, 2, 5, 0.12);
+}
+
+.favorites-heart,
+.favorite-toggle.filled,
+.favorite-toggle.filled svg,
+.details-favorite-heart.filled,
+.outfit-favorite-toggle.filled,
+.heart-color-button {
+  color: var(--favorite-heart-color, #d43d4a) !important;
+}
+
+.details-favorite-btn.filled {
+  background-color: var(--favorite-heart-color, #d43d4a) !important;
+  color: white !important;
+}
+
+.details-favorite-btn:not(.filled) {
+  color: var(--favorite-heart-color, #d43d4a) !important;
+}
+
+#tag-manager-modal .tag-manager-item .delete-tag-button,
+#tag-manager-modal .tag-manager-item .remove-item-tag-button {
+  background-color: var(--theme-control-background) !important;
+  border-color: var(--theme-border) !important;
+  color: var(--theme-text) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--theme-text) !important;
+  opacity: 0.68;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-color: var(--theme-border);
+}
+
+.deck li,
+.favorites-page .favorites-list li,
+.gallery-item,
+.favorite-outfit-detail-item,
+.favorite-outfit-collage,
+.outfit-display,
+.outfit-item-choice,
+.image-edit-preview-shell,
+.item-details-content .details-image,
+.outfit-details-content .details-image {
+  background-color: var(--theme-image-background) !important;
+}
+
+:root[data-color-theme="light"] .outfit-display {
+  background-image: none !important;
+}
+
+.theme-picker-content {
+  width: min(90vw, 340px);
+}
+
+#theme-picker-modal .theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 3.25rem);
+  justify-content: center;
+  gap: 0.55rem;
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 0.65rem;
+  border-radius: 0.75rem;
+  background: #d6d6d6 !important;
+}
+
+#theme-picker-modal .theme-swatch {
+  width: 3.25rem;
+  min-width: 0 !important;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid #d2d2d2 !important;
+  border-radius: 0.55rem;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+#theme-picker-modal .theme-swatch:disabled,
+#theme-picker-modal .theme-swatch:disabled:hover {
+  background-color: #dedede !important;
+  color: transparent !important;
+}
+
+#theme-picker-modal .theme-swatch[data-color-theme] {
+  border-color: var(--theme-text) !important;
+  cursor: pointer;
+}
+
+#theme-picker-modal .theme-swatch[data-color-theme]:hover {
+  filter: brightness(0.94);
+}
+
+#theme-picker-modal .theme-swatch-light,
+#theme-picker-modal .theme-swatch-light:hover {
+  border-color: #888888 !important;
+  background-color: #ffffff !important;
+}
+
+#theme-picker-modal .theme-swatch-bright-red,
+#theme-picker-modal .theme-swatch-bright-red:hover {
+  background-color: #f01824 !important;
+}
+
+#theme-picker-modal .theme-swatch-bright-orange,
+#theme-picker-modal .theme-swatch-bright-orange:hover {
+  background-color: #ff7b00 !important;
+}
+
+#theme-picker-modal .theme-swatch-bright-yellow,
+#theme-picker-modal .theme-swatch-bright-yellow:hover {
+  background-color: #ffcf0a !important;
+}
+
+#theme-picker-modal .theme-swatch-bright-green,
+#theme-picker-modal .theme-swatch-bright-green:hover {
+  background-color: #00f40a !important;
+}
+
+#theme-picker-modal .theme-swatch-bright-blue,
+#theme-picker-modal .theme-swatch-bright-blue:hover {
+  background-color: #0077ff !important;
+}
+
+#theme-picker-modal .theme-swatch-bright-purple,
+#theme-picker-modal .theme-swatch-bright-purple:hover {
+  background-color: #ba00ff !important;
+}
+
+#theme-picker-modal .theme-swatch:focus-visible {
+  outline: 3px solid var(--theme-text);
+  outline-offset: 2px;
 }
